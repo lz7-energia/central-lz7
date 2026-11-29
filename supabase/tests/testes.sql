@@ -1060,3 +1060,38 @@ do $$ begin perform public.obra_salvar_contrato('WB260600AAA', '{"particularidad
 reset role;
 delete from public.obra_obras where codigo = 'WB260600AAA';
 do $$ begin raise notice 'OK contrato do admin'; end $$;
+
+-- 35) Petição inicial de cobrança: lista do dia, visto/anotação contam, só finaliza com tudo feito
+insert into public.titulos_receber (flow_id, valor, valor_recebido, vencimento) values
+  ('PT1', 100, 0, current_date - 10), ('PT2', 100, 0, current_date - 5), ('PT3', 100, 0, current_date - 3), ('PT4', 100, 0, current_date + 3);
+insert into public.cobranca_notas (titulo_flow_id, situacao, previsao) values ('PT3', 'sem_contato', current_date + 7);  -- com previsão: fora
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ declare n int; begin
+  select count(*) into n from public.cobranca_peticao_lista() where flow_id like 'PT%';
+  if n <> 2 then raise exception 'lista da petição: %', n; end if;
+  begin perform public.cobranca_peticao_finalizar(); raise exception 'finalizou sem iniciar'; exception when invalid_parameter_value then null; end;
+  perform public.cobranca_peticao_iniciar();
+  perform public.cobranca_marcar_visto(array['PT1']);
+  begin perform public.cobranca_peticao_finalizar(); if exists (select 1 from public.cobranca_peticao_lista() l where not l.feito) then raise exception 'finalizou com pendência'; end if;
+  exception when invalid_parameter_value then null; end;
+  insert into public.cobranca_notas (titulo_flow_id, situacao, motivo) values ('PT2', 'cobrado', 'Liguei, vai pagar sexta');
+  if (select tipo from public.cobranca_ultima_interacao where titulo_flow_id = 'PT2') <> 'anotacao' then raise exception 'anotação vira interação'; end if;
+  delete from public.cobranca_interacoes where false;  -- só para manter o bloco
+end $$;
+reset role;
+-- os outros vencidos da base de testes também entram na lista: marca todos como vistos e finaliza
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  perform public.cobranca_marcar_visto(array(select flow_id from public.cobranca_peticao_lista() where not feito));
+  perform public.cobranca_peticao_finalizar();
+  if (select finalizada_em from public.cobranca_peticoes where dia = (now() at time zone 'America/Sao_Paulo')::date) is null then raise exception 'não finalizou'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', false);  -- perfil obras: não marca
+do $$ begin
+  begin perform public.cobranca_marcar_visto(array['PT1']); raise exception 'obras marcou visto'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+delete from public.cobranca_peticoes; delete from public.titulos_receber where flow_id like 'PT%';
+do $$ begin raise notice 'OK petição de cobrança'; end $$;

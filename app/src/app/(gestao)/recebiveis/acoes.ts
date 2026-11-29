@@ -115,3 +115,36 @@ export async function marcarFinanciamento(flowId: string, sim: boolean): Promise
 export async function editarNome(flowId: string, nome: string): Promise<Resultado> {
   return ajustar(flowId, { nome_exibicao: nome.trim().slice(0, 120) || null });
 }
+
+/* ---------- Petição inicial de cobrança (rotina diária) ---------- */
+export async function iniciarPeticao(): Promise<Resultado> {
+  const bloqueio = await equipe();
+  if (bloqueio) return bloqueio;
+  const sb = await supabaseUsuario();
+  const { error } = await sb.rpc("cobranca_peticao_iniciar");
+  if (error) return { erro: "Não foi possível iniciar a petição." };
+  revalidatePath("/recebiveis");
+  return { ok: true };
+}
+
+export async function finalizarPeticao(): Promise<Resultado> {
+  const bloqueio = await equipe();
+  if (bloqueio) return bloqueio;
+  const sb = await supabaseUsuario();
+  const { error } = await sb.rpc("cobranca_peticao_finalizar");
+  if (error) return { erro: /Faltam|iniciada/.test(error.message) ? error.message : "Não foi possível finalizar." };
+  revalidatePath("/recebiveis");
+  return { ok: true };
+}
+
+/** "Visto hoje": registra a interação do dia sem mudar a anotação. */
+export async function marcarVisto(ids: string[]): Promise<Resultado> {
+  const bloqueio = await equipe();
+  if (bloqueio) return bloqueio;
+  if (!ids.length) return { ok: true };
+  const sb = await supabaseUsuario();
+  const { error } = await sb.rpc("cobranca_marcar_visto", { p_ids: ids.slice(0, 500) });
+  if (error) return { erro: "Não foi possível marcar como visto." };
+  revalidatePath("/recebiveis");
+  return { ok: true };
+}

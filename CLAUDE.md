@@ -124,6 +124,13 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
 - Caixa de edição na tabela (Atualizar, Dar baixa, Excluir, Editar nome) fica na largura visível e parada ao rolar para o lado;
   motivo em campo de várias linhas, cursor já no motivo, Ctrl+Enter salva.
 - **Pago por financiamento** (`titulo_ajustes.financiamento`): marcado no título (vencidos/a vencer).
+- **Petição inicial de cobrança** (28/11/2026, migração `20261128000041_peticao_cobranca.sql`): rotina diária no topo dos Recebíveis,
+  iniciada e finalizada no mesmo dia (`cobranca_peticoes`, `cobranca_peticao_iniciar/finalizar`). Lista (`cobranca_peticao_lista`) = vencidos
+  sem previsão ou com previsão passada, fora os pagos por financiamento; cada um precisa de interação no dia: anotação salva (gatilho em
+  `cobranca_notas`) ou "✓ Visto hoje" (`cobranca_marcar_visto`), tudo em `cobranca_interacoes`. Só finaliza sem pendência. Dia útil anterior
+  (seg–sex) não finalizado (ou não feito, depois que a rotina começou) aparece como aviso no dia seguinte. Lembrete no Meu dia até finalizar.
+  Coluna **Última interação** nos vencidos (view `cobranca_ultima_interacao`; ordenar = mais tempo sem interação primeiro) e filtro
+  "Sem interação há 3+/7+/15+/30+ dias" e "Só os da petição" (`/recebiveis?peticao=1`). A vencer **hoje**: etiqueta "Vence hoje · lembrar o cliente".
 - Planilha: `/recebiveis/exportar?aba=vencidos|a_vencer|recebidos&periodo=dia|semana|mes|ano|todos|personalizado[&de=&ate=]` (CSV, padrão Excel pt-BR).
 
 ### Clientes (`/clientes`, menu do topo)
