@@ -21,6 +21,8 @@ export async function GET(request: NextRequest) {
       q = q.gte("recebido_em", dataDe).lte("recebido_em", dataAte);
     } else if (estado === "recebido" && periodo !== "todos" && periodo !== "personalizado") {
       q = q.gte("recebido_em", limitesDoPeriodo(hoje, periodo).inicio).lte("recebido_em", hoje);
+    } else if (estado === "a_vencer" && periodo === "personalizado" && dataValida(dataDe) && dataValida(dataAte)) {
+      q = q.gte("vencimento", dataDe).lte("vencimento", dataAte);
     } else if (estado === "a_vencer") {
       q = q.lte("vencimento", limitesDoPeriodo(hoje, periodo).fim);
     }
@@ -48,7 +50,7 @@ export async function GET(request: NextRequest) {
     t.alterado_por, br(t.recebido_em), t.baixa_manual ? `sim (${t.ajuste_por ?? ""}${t.baixa_obs ? ` · ${t.baixa_obs}` : ""})` : "",
   ].map(cel).join(";"));
   const csv = "﻿" + [cabecalho.join(";"), ...linhas].join("\r\n");
-  const nome = { vencido: "vencidos", a_vencer: `a-vencer-${periodo}`,
+  const nome = { vencido: "vencidos", a_vencer: periodo === "personalizado" ? `a-vencer-${dataDe}-a-${dataAte}` : `a-vencer-${periodo}`,
     recebido: periodo === "personalizado" ? `recebidos-${dataDe}-a-${dataAte}` : `recebidos-${periodo}` }[estado];
   return new NextResponse(csv, {
     headers: {

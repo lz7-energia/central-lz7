@@ -18,7 +18,7 @@ type Modo = "cobranca" | "baixa" | "excluir" | "nome";
 
 const PERIODOS_FUTURO: { id: Periodo; rotulo: string }[] = [
   { id: "dia", rotulo: "Hoje" }, { id: "semana", rotulo: "Esta semana" }, { id: "mes", rotulo: "Este mês" },
-  { id: "ano", rotulo: "Este ano" }, { id: "todos", rotulo: "Tudo" },
+  { id: "ano", rotulo: "Este ano" }, { id: "todos", rotulo: "Tudo" }, { id: "personalizado", rotulo: "Escolher datas" },
 ];
 const PERIODOS_PASSADO: { id: Periodo; rotulo: string }[] = [
   { id: "dia", rotulo: "Hoje" }, { id: "semana", rotulo: "Esta semana" }, { id: "mes", rotulo: "Este mês" },
@@ -86,6 +86,8 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
   const [baldeFuturo, setBaldeFuturo] = useState<Balde | null>(null);
   const [deData, setDeData] = useState(`${hoje.slice(0, 7)}-01`);
   const [ateData, setAteData] = useState(hoje);
+  const [deFut, setDeFut] = useState(hoje);
+  const [ateFut, setAteFut] = useState(limitesDoPeriodo(hoje, "mes").fim);
   const [pendente, iniciar] = useTransition();
   const [soPeticao, setSoPeticao] = useState(!!soPeticaoInicial);
   const [semInteracao, setSemInteracao] = useState<number>(0);
@@ -110,7 +112,9 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
     && (!soPeticao || t.flow_id in peticao.lista) && (!semInteracao || (diasSem(t) ?? 9999) >= semInteracao));
   const filtrosAtivos = Boolean(grupo || faixa || situacao || soPeticao || semInteracao);
   const fimFuturo = limitesDoPeriodo(hoje, periodoFuturo).fim;
-  const aVencerDoPeriodo = aVencer.filter((t) => t.vencimento && t.vencimento <= fimFuturo);
+  const aVencerDoPeriodo = periodoFuturo === "personalizado"
+    ? aVencer.filter((t) => t.vencimento && t.vencimento >= deFut && t.vencimento <= ateFut)
+    : aVencer.filter((t) => t.vencimento && t.vencimento <= fimFuturo);
   const aVencerNoPeriodo = baldeFuturo
     ? aVencerDoPeriodo.filter((t) => t.vencimento && t.vencimento >= baldeFuturo.inicio && t.vencimento <= baldeFuturo.fim)
     : aVencerDoPeriodo;
@@ -193,7 +197,7 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
       </div>
 
       {aba === "a_vencer" && (
-        <PanoramaAVencer todos={aVencer} titulos={aVencerDoPeriodo} periodo={periodoFuturo} hoje={hoje} balde={baldeFuturo} setBalde={setBaldeFuturo} />
+        <PanoramaAVencer todos={aVencer} titulos={aVencerDoPeriodo} periodo={periodoFuturo} hoje={hoje} balde={baldeFuturo} setBalde={setBaldeFuturo} intervalo={{ de: deFut, ate: ateFut }} />
       )}
 
       {aba === "recebidos" && (
@@ -243,7 +247,7 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
         )}
         {aba !== "excluidos" && (
           <a className="botao secundario pequeno" style={{ marginLeft: "auto" }}
-             href={`/recebiveis/exportar?aba=${aba}&periodo=${aba === "a_vencer" ? periodoFuturo : periodoPassado}${aba === "recebidos" && periodoPassado === "personalizado" ? `&de=${deData}&ate=${ateData}` : ""}`}>
+             href={`/recebiveis/exportar?aba=${aba}&periodo=${aba === "a_vencer" ? periodoFuturo : periodoPassado}${aba === "recebidos" && periodoPassado === "personalizado" ? `&de=${deData}&ate=${ateData}` : ""}${aba === "a_vencer" && periodoFuturo === "personalizado" ? `&de=${deFut}&ate=${ateFut}` : ""}`}>
             Baixar planilha
           </a>
         )}
@@ -268,6 +272,14 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
               <input id="de" type="date" value={deData} max={ateData} onChange={(e) => { setDeData(e.target.value); setBalde(null); }} />
               <label htmlFor="ate">até</label>
               <input id="ate" type="date" value={ateData} min={deData} onChange={(e) => { setAteData(e.target.value); setBalde(null); }} />
+            </span>
+          )}
+          {aba === "a_vencer" && periodoFuturo === "personalizado" && (
+            <span className="intervalo">
+              <label htmlFor="de-fut">de</label>
+              <input id="de-fut" type="date" value={deFut} max={ateFut} onChange={(e) => { setDeFut(e.target.value); setBaldeFuturo(null); }} />
+              <label htmlFor="ate-fut">até</label>
+              <input id="ate-fut" type="date" value={ateFut} min={deFut} onChange={(e) => { setAteFut(e.target.value); setBaldeFuturo(null); }} />
             </span>
           )}
           {aba === "a_vencer" ? (
@@ -488,7 +500,14 @@ function baldesDoPeriodo(titulos: Recebivel[], periodo: Periodo, hoje: string, i
 }
 
 /* ---------- Gráfico: previsão de recebimentos (a vencer) ---------- */
-function baldesDaPrevisao(titulos: Recebivel[], periodo: Periodo, hoje: string): Balde[] {
+function baldesDaPrevisao(titulos: Recebivel[], periodo: Periodo, hoje: string, intervalo?: { de: string; ate: string }): Balde[] {
+  if (periodo === "personalizado") {
+    if (!intervalo || !intervalo.de || !intervalo.ate || intervalo.de > intervalo.ate) return [];
+    const dias = (Date.parse(intervalo.ate) - Date.parse(intervalo.de)) / 86400000;
+    if (dias <= 62) return baldesPorDia(intervalo.de, intervalo.ate, dias <= 7);
+    const meses = baldesPorMes(intervalo.de, intervalo.ate);
+    return meses.length <= 36 ? meses : baldesPorAno(Number(intervalo.de.slice(0, 4)), Number(intervalo.ate.slice(0, 4)));
+  }
   if (periodo === "semana" || periodo === "mes") return baldesPorDia(hoje, limitesDoPeriodo(hoje, periodo).fim, periodo === "semana");
   if (periodo === "ano") return baldesPorMes(hoje, `${hoje.slice(0, 4)}-12-31`);
   if (periodo === "todos") {
@@ -500,15 +519,17 @@ function baldesDaPrevisao(titulos: Recebivel[], periodo: Periodo, hoje: string):
   return [];
 }
 
-function PanoramaAVencer({ todos, titulos, periodo, hoje, balde, setBalde }: {
+function PanoramaAVencer({ todos, titulos, periodo, hoje, balde, setBalde, intervalo }: {
   todos: Recebivel[]; titulos: Recebivel[]; periodo: Periodo; hoje: string; balde: Balde | null; setBalde: (b: Balde | null) => void;
+  intervalo: { de: string; ate: string };
 }) {
   const valor = (l: Recebivel[]) => l.reduce((s, t) => s + Number(t.valor_aberto), 0);
   const ate = (dias: number) => { const d = new Date(`${hoje}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + dias); const fim = isoDe(d); return todos.filter((t) => t.vencimento && t.vencimento <= fim); };
   const prox = [{ rotulo: "Próximos 7 dias", l: ate(7) }, { rotulo: "Próximos 30 dias", l: ate(30) }, { rotulo: "Próximos 90 dias", l: ate(90) }];
-  const baldes = baldesDaPrevisao(titulos, periodo, hoje);
+  const baldes = baldesDaPrevisao(titulos, periodo, hoje, intervalo);
+  const livre = periodo === "personalizado";
   // Título com vencimento já passado mas ainda "a vencer" no Flow cai no primeiro balde.
-  const doBalde = (b: Balde, i: number) => titulos.filter((t) => t.vencimento && t.vencimento <= b.fim && (i === 0 || t.vencimento >= b.inicio));
+  const doBalde = (b: Balde, i: number) => titulos.filter((t) => t.vencimento && t.vencimento <= b.fim && (i === 0 || t.vencimento >= b.inicio) && (!livre || t.vencimento >= b.inicio));
   const valores = baldes.map((b, i) => valor(doBalde(b, i)));
   const qtds = baldes.map((b, i) => doBalde(b, i).length);
   const max = Math.max(1, ...valores);
@@ -537,7 +558,7 @@ function PanoramaAVencer({ todos, titulos, periodo, hoje, balde, setBalde }: {
                   key={b.id}
                   className={`coluna-tempo${ativo ? " ativo" : ""}${balde && !ativo ? " apagada" : ""}`}
                   disabled={qtds[i] === 0}
-                  onClick={() => setBalde(ativo ? null : { ...b, inicio: i === 0 ? "0000-01-01" : b.inicio })}
+                  onClick={() => setBalde(ativo ? null : { ...b, inicio: i === 0 && !livre ? "0000-01-01" : b.inicio })}
                   aria-pressed={ativo}
                   title={`${b.dica}: ${moeda(valores[i])} em ${qtds[i]} título${qtds[i] === 1 ? "" : "s"}${qtds[i] ? " — clique para filtrar" : ""}`}
                 >
