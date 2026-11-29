@@ -103,3 +103,15 @@ export function limitesDoPeriodo(hoje: string, p: Periodo) {
   if (p === "ano") return { inicio: `${hoje.slice(0, 4)}-01-01`, fim: `${hoje.slice(0, 4)}-12-31` };
   return { inicio: "0000-01-01", fim: "9999-12-31" };
 }
+
+/* Petição inicial de cobrança (rotina diária) e última interação de cada título */
+export type Peticao = { dia: string; iniciada_em: string; iniciada_por: string | null; finalizada_em: string | null; finalizada_por: string | null;
+  qtd_total: number | null; qtd_feitos: number | null };
+export type Interacao = { em: string; tipo: "visto" | "anotacao"; por: string | null };
+export type EstadoPeticao = {
+  hoje: Peticao | null;
+  /** dia útil anterior sem petição finalizada (aparece no dia seguinte) */
+  anterior: { dia: string; iniciada: boolean; faltaram: number | null } | null;
+  /** títulos da petição de hoje: id → já teve interação hoje */
+  lista: Record<string, boolean>;
+};

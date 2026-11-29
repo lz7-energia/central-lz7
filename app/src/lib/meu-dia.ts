@@ -8,7 +8,7 @@ import { Regras, todayS } from "@/lib/planner/regras";
 import { STATUS_ABERTOS } from "@/lib/tipos";
 
 export type ItemDia = {
-  tipo: "planner" | "pedido" | "pedidos-novos" | "previsao";
+  tipo: "planner" | "pedido" | "pedidos-novos" | "previsao" | "peticao";
   titulo: string; detalhe?: string; hora?: string;
   atrasado: boolean; href: string; origem?: { href: string; rotulo: string };
 };
@@ -19,11 +19,12 @@ const br = (d: string) => d.split("-").reverse().join("/");
 export async function meuDia(pessoaId: string, { soPlanner = false } = {}): Promise<ItemDia[]> {
   const sb = await supabaseUsuario();
   const hoje = todayS();
-  const [estado, { data: pedidos }, { data: novos }, { data: previsoes }] = await Promise.all([
+  const [estado, { data: pedidos }, { data: novos }, { data: previsoes }, { data: pet }] = await Promise.all([
     new DadosPlanner(pessoaId).estado().catch(() => null),
     soPlanner ? { data: [] } : sb.from("pedidos").select("id, protocolo, prazo, status, tipos_pedido(nome)").eq("responsavel_id", pessoaId).in("status", STATUS_ABERTOS).lte("prazo", hoje).order("prazo"),
     soPlanner ? { data: [] } : sb.from("pedidos").select("id", { count: "exact", head: false }).eq("status", "aberto").limit(50),
     soPlanner ? { data: [] } : sb.from("recebiveis").select("flow_id, cliente, cliente_apelido, nome_exibicao, id_cliente, valor_aberto").eq("estado", "vencido").eq("previsao", hoje).limit(30),
+    soPlanner ? { data: null } : sb.from("cobranca_peticoes").select("dia, finalizada_em").eq("dia", hoje).maybeSingle(),
   ]);
   const itens: ItemDia[] = [];
 
@@ -52,6 +53,12 @@ export async function meuDia(pessoaId: string, { soPlanner = false } = {}): Prom
     itens.push({ tipo: "previsao", titulo: `Previsão de pagamento hoje: ${nome}`,
       detalhe: Number(t.valor_aberto || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), atrasado: false,
       href: t.id_cliente ? `/clientes/${encodeURIComponent(t.id_cliente)}` : `/recebiveis?${new URLSearchParams({ aba: "vencidos", busca: nome })}` });
+  }
+  // Petição inicial de cobrança (Recebíveis): lembrete até ser finalizada no dia (seg–sex)
+  const dow = new Date(`${hoje}T12:00:00Z`).getUTCDay();
+  if (!soPlanner && dow >= 1 && dow <= 5 && !(pet as { finalizada_em: string | null } | null)?.finalizada_em) {
+    itens.push({ tipo: "peticao", titulo: pet ? "Petição inicial de cobrança: falta finalizar" : "Petição inicial de cobrança: iniciar a de hoje",
+      atrasado: false, href: "/recebiveis?peticao=1" });
   }
   // atrasados primeiro, depois por hora
   return itens.sort((a, b) => Number(b.atrasado) - Number(a.atrasado) || (a.hora ?? "99").localeCompare(b.hora ?? "99"));

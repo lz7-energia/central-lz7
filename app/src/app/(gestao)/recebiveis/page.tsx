@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { perfilAtual, supabaseUsuario } from "@/lib/supabase/server";
-import type { Atualizacao, Recebivel, Situacao } from "@/lib/recebiveis";
+import type { Atualizacao, EstadoPeticao, Interacao, Peticao, Recebivel, Situacao } from "@/lib/recebiveis";
 import { dataHora, hojeSP } from "@/lib/formato";
 import { Tabela } from "./Tabela";
 import { todasAsLinhas } from "@/lib/paginar";
@@ -10,19 +10,41 @@ export const dynamic = "force-dynamic";
 
 const ABAS = ["vencidos", "a_vencer", "recebidos", "excluidos"] as const;
 
-export default async function Recebiveis({ searchParams }: { searchParams: Promise<{ aba?: string; busca?: string }> }) {
+/** Dia útil anterior (seg–sex) a uma data ISO. */
+function diaUtilAnterior(iso: string) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  do d.setUTCDate(d.getUTCDate() - 1); while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+  return d.toISOString().slice(0, 10);
+}
+
+export default async function Recebiveis({ searchParams }: { searchParams: Promise<{ aba?: string; busca?: string; peticao?: string }> }) {
   const q = await searchParams;
   const abaInicial = ABAS.find((a) => a === q.aba);
   const perfil = await perfilAtual();
   const sb = await supabaseUsuario();
   const hoje = hojeSP();
 
-  const [{ data, error }, { data: atualizacoes }, { data: sinc }, { data: sits }] = await Promise.all([
+  const [{ data, error }, { data: atualizacoes }, { data: sinc }, { data: sits }, { data: pets }, { data: listaPet }, { data: ints }] = await Promise.all([
     todasAsLinhas<Recebivel>((de, ate) => sb.from("recebiveis").select("*").order("flow_id").range(de, ate)),
     sb.from("cobranca_atualizacoes").select("*").order("concluida_em", { ascending: false }).limit(6),
     sb.from("titulos_receber").select("sincronizado_em").order("sincronizado_em", { ascending: false }).limit(1),
     sb.from("cobranca_situacoes").select("*").order("ordem").order("rotulo"),
+    sb.from("cobranca_peticoes").select("*").order("dia", { ascending: false }).limit(15),
+    sb.rpc("cobranca_peticao_lista"),
+    todasAsLinhas<{ titulo_flow_id: string } & Interacao>((de, ate) =>
+      sb.from("cobranca_ultima_interacao").select("titulo_flow_id, em, tipo, por").order("titulo_flow_id").range(de, ate)),
   ]);
+  // Petição de cobrança: a de hoje e a do dia útil anterior, se não foi finalizada (ou nem feita, depois que a rotina começou a ser usada)
+  const peticoes = (pets ?? []) as Peticao[];
+  const ant = diaUtilAnterior(hoje);
+  const pAnt = peticoes.find((p) => p.dia === ant);
+  const usada = peticoes.some((p) => p.dia < ant);
+  const peticao: EstadoPeticao = {
+    hoje: peticoes.find((p) => p.dia === hoje) ?? null,
+    anterior: pAnt ? (pAnt.finalizada_em ? null : { dia: ant, iniciada: true, faltaram: null }) : usada ? { dia: ant, iniciada: false, faltaram: null } : null,
+    lista: Object.fromEntries(((listaPet ?? []) as { flow_id: string; feito: boolean }[]).map((l) => [l.flow_id, l.feito])),
+  };
+  const interacoes: Record<string, Interacao> = Object.fromEntries(ints.map((i) => [i.titulo_flow_id, { em: i.em, tipo: i.tipo, por: i.por }]));
   const titulos = data;
   const historico = (atualizacoes ?? []) as Atualizacao[];
   const ultima = historico[0];
@@ -51,8 +73,8 @@ export default async function Recebiveis({ searchParams }: { searchParams: Promi
           <strong>Nenhuma atualização concluída ainda.</strong>
         )}
       </div>
-      <Tabela key={`${abaInicial}|${q.busca ?? ""}`} titulos={titulos} historico={historico} situacoes={(sits ?? []) as Situacao[]} podeEditar={!!perfil} hoje={hoje}
-        abaInicial={abaInicial} buscaInicial={q.busca?.slice(0, 100)} />
+      <Tabela key={`${abaInicial}|${q.busca ?? ""}|${q.peticao ?? ""}`} titulos={titulos} historico={historico} situacoes={(sits ?? []) as Situacao[]} podeEditar={!!perfil} hoje={hoje}
+        abaInicial={abaInicial} buscaInicial={q.busca?.slice(0, 100)} peticao={peticao} interacoes={interacoes} soPeticaoInicial={q.peticao === "1"} />
     </>
   );
 }

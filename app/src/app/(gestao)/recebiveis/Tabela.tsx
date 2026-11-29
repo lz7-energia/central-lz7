@@ -4,20 +4,21 @@ import { Fragment, useMemo, useState, useTransition } from "react";
 import { BotaoTarefa } from "@/components/BotaoTarefa";
 import {
   FAIXAS, GRUPOS, ORDEM_GRUPOS, faixaDe, limitesDoPeriodo, nomesDoCliente,
-  type Atualizacao, type FaixaId, type Grupo, type Periodo, type Recebivel, type Situacao,
+  type Atualizacao, type EstadoPeticao, type FaixaId, type Grupo, type Interacao, type Periodo, type Recebivel, type Situacao,
 } from "@/lib/recebiveis";
 import { data as fmtData, dataHora, moeda } from "@/lib/formato";
 import {
-  alterarSituacao, concluirAtualizacao, criarSituacao, darBaixa, desfazerBaixa, editarNome, excluirTitulo, marcarFinanciamento, restaurarTitulo, salvarCobranca,
+  alterarSituacao, concluirAtualizacao, criarSituacao, darBaixa, desfazerBaixa, editarNome, excluirTitulo, finalizarPeticao, iniciarPeticao,
+  marcarFinanciamento, marcarVisto, restaurarTitulo, salvarCobranca,
 } from "./acoes";
 
 export type Aba = "vencidos" | "a_vencer" | "recebidos" | "excluidos";
-type Coluna = "cliente" | "vencimento" | "atraso" | "valor" | "previsao" | "recebido";
+type Coluna = "cliente" | "vencimento" | "atraso" | "valor" | "previsao" | "recebido" | "interacao";
 type Modo = "cobranca" | "baixa" | "excluir" | "nome";
 
 const PERIODOS_FUTURO: { id: Periodo; rotulo: string }[] = [
   { id: "dia", rotulo: "Hoje" }, { id: "semana", rotulo: "Esta semana" }, { id: "mes", rotulo: "Este mês" },
-  { id: "ano", rotulo: "Este ano" }, { id: "todos", rotulo: "Tudo" },
+  { id: "ano", rotulo: "Este ano" }, { id: "todos", rotulo: "Tudo" }, { id: "personalizado", rotulo: "Escolher datas" },
 ];
 const PERIODOS_PASSADO: { id: Periodo; rotulo: string }[] = [
   { id: "dia", rotulo: "Hoje" }, { id: "semana", rotulo: "Esta semana" }, { id: "mes", rotulo: "Este mês" },
@@ -64,9 +65,12 @@ function tarefaDoTitulo(t: Recebivel, aba: Aba) {
   };
 }
 
-export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaInicial, buscaInicial }: {
+const SEM_INTERACAO = [0, 3, 7, 15, 30] as const;
+const diaSP = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(iso));
+
+export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaInicial, buscaInicial, peticao, interacoes, soPeticaoInicial }: {
   titulos: Recebivel[]; historico: Atualizacao[]; situacoes: Situacao[]; podeEditar: boolean; hoje: string;
-  abaInicial?: Aba; buscaInicial?: string;
+  abaInicial?: Aba; buscaInicial?: string; peticao: EstadoPeticao; interacoes: Record<string, Interacao>; soPeticaoInicial?: boolean;
 }) {
   const [aba, setAba] = useState<Aba>(abaInicial ?? "vencidos");
   const [busca, setBusca] = useState(buscaInicial ?? "");
@@ -82,7 +86,13 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
   const [baldeFuturo, setBaldeFuturo] = useState<Balde | null>(null);
   const [deData, setDeData] = useState(`${hoje.slice(0, 7)}-01`);
   const [ateData, setAteData] = useState(hoje);
+  const [deFut, setDeFut] = useState(hoje);
+  const [ateFut, setAteFut] = useState(limitesDoPeriodo(hoje, "mes").fim);
   const [pendente, iniciar] = useTransition();
+  const [soPeticao, setSoPeticao] = useState(!!soPeticaoInicial);
+  const [semInteracao, setSemInteracao] = useState<number>(0);
+  // dias desde a última interação (anotação ou "visto"); null = nunca
+  const diasSem = (t: Recebivel) => { const i = interacoes[t.flow_id]; return i ? diasEntre(diaSP(i.em), hoje) : null; };
 
   const sit = useMemo(() => new Map(situacoes.map((s) => [s.id, s])), [situacoes]);
   const grupoDe = (t: Recebivel): Grupo => sit.get(t.cobranca_situacao)?.grupo ?? "outro";
@@ -98,10 +108,13 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
   const recebidosMes = recebidos.filter((t) => t.recebido_em && t.recebido_em >= mes.inicio && t.recebido_em <= hoje);
 
   const vencidosFiltrados = vencidos.filter((t) =>
-    (!grupo || grupoDe(t) === grupo) && (!faixa || faixaDe(t.dias_atraso) === faixa) && (!situacao || t.cobranca_situacao === situacao));
-  const filtrosAtivos = Boolean(grupo || faixa || situacao);
+    (!grupo || grupoDe(t) === grupo) && (!faixa || faixaDe(t.dias_atraso) === faixa) && (!situacao || t.cobranca_situacao === situacao)
+    && (!soPeticao || t.flow_id in peticao.lista) && (!semInteracao || (diasSem(t) ?? 9999) >= semInteracao));
+  const filtrosAtivos = Boolean(grupo || faixa || situacao || soPeticao || semInteracao);
   const fimFuturo = limitesDoPeriodo(hoje, periodoFuturo).fim;
-  const aVencerDoPeriodo = aVencer.filter((t) => t.vencimento && t.vencimento <= fimFuturo);
+  const aVencerDoPeriodo = periodoFuturo === "personalizado"
+    ? aVencer.filter((t) => t.vencimento && t.vencimento >= deFut && t.vencimento <= ateFut)
+    : aVencer.filter((t) => t.vencimento && t.vencimento <= fimFuturo);
   const aVencerNoPeriodo = baldeFuturo
     ? aVencerDoPeriodo.filter((t) => t.vencimento && t.vencimento >= baldeFuturo.inicio && t.vencimento <= baldeFuturo.fim)
     : aVencerDoPeriodo;
@@ -117,7 +130,7 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
 
   const trocarAba = (a: Aba) => { setAba(a); setEditando(null); setOrdem(ORDEM_PADRAO[a]); };
   const ordenarPor = (col: Coluna) =>
-    setOrdem((o) => (o.col === col ? { col, dir: (o.dir * -1) as 1 | -1 } : { col, dir: col === "cliente" || col === "vencimento" || col === "previsao" ? 1 : -1 }));
+    setOrdem((o) => (o.col === col ? { col, dir: (o.dir * -1) as 1 | -1 } : { col, dir: col === "cliente" || col === "vencimento" || col === "previsao" || col === "interacao" ? 1 : -1 }));
 
   const lista = useMemo(() => {
     const base = aba === "vencidos" ? vencidosFiltrados : aba === "a_vencer" ? aVencerNoPeriodo : aba === "recebidos" ? recebidosNoPeriodo : excluidos;
@@ -131,6 +144,8 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
         case "valor": return Number(aba === "recebidos" ? t.valor_recebido : t.valor_aberto);
         case "previsao": return t.previsao ?? "";
         case "recebido": return t.recebido_em ?? "";
+        // mais tempo sem interação primeiro (nunca = o mais antigo de todos)
+        case "interacao": return interacoes[t.flow_id]?.em ?? "0000";
       }
     };
     return [...filtrada].sort((x, y) => {
@@ -140,7 +155,7 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
       const r = typeof a === "number" && typeof c === "number" ? a - c : String(a).localeCompare(String(c), "pt-BR", { numeric: true, sensitivity: "base" });
       return r * ordem.dir;
     });
-  }, [aba, busca, ordem, vencidosFiltrados, aVencerNoPeriodo, recebidosNoPeriodo, excluidos]);
+  }, [aba, busca, ordem, vencidosFiltrados, aVencerNoPeriodo, recebidosNoPeriodo, excluidos, interacoes]);
 
   const Cab = ({ col, children }: { col: Coluna; children: React.ReactNode }) => (
     <th aria-sort={ordem.col === col ? (ordem.dir === 1 ? "ascending" : "descending") : "none"}>
@@ -152,10 +167,12 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
   );
   const abrir = (id: string, modo: Modo) => setEditando(editando?.id === id && editando.modo === modo ? null : { id, modo });
   const rapido = (fn: () => Promise<{ erro?: string }>) => iniciar(async () => { await fn(); });
-  const colunas = aba === "vencidos" ? 7 : 6;
+  const colunas = aba === "vencidos" ? 8 : 6;
 
   return (
     <>
+      <PainelPeticao peticao={peticao} hoje={hoje} podeEditar={podeEditar} soPeticao={soPeticao}
+        verLista={() => { trocarAba("vencidos"); setSoPeticao(true); setOrdem({ col: "interacao", dir: 1 }); }} />
       <div className="resumo">
         <div className={`indicador${vencidos.length ? " destaque" : ""}`}>
           <div className="rotulo">Vencido</div>
@@ -180,7 +197,7 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
       </div>
 
       {aba === "a_vencer" && (
-        <PanoramaAVencer todos={aVencer} titulos={aVencerDoPeriodo} periodo={periodoFuturo} hoje={hoje} balde={baldeFuturo} setBalde={setBaldeFuturo} />
+        <PanoramaAVencer todos={aVencer} titulos={aVencerDoPeriodo} periodo={periodoFuturo} hoje={hoje} balde={baldeFuturo} setBalde={setBaldeFuturo} intervalo={{ de: deFut, ate: ateFut }} />
       )}
 
       {aba === "recebidos" && (
@@ -209,14 +226,28 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
           ))}
         </div>
         <input type="search" placeholder="Buscar cliente, apelido ou projeto" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar" />
+        {aba === "vencidos" && (
+          <label className="pequeno" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            Sem interação há
+            <select value={semInteracao} onChange={(e) => { setSemInteracao(Number(e.target.value)); setOrdem({ col: "interacao", dir: 1 }); }}>
+              {SEM_INTERACAO.map((n) => <option key={n} value={n}>{n ? `${n}+ dias` : "qualquer"}</option>)}
+            </select>
+          </label>
+        )}
+        {aba === "vencidos" && Object.keys(peticao.lista).length > 0 && (
+          <label className="pequeno" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <input type="checkbox" checked={soPeticao} onChange={(e) => setSoPeticao(e.target.checked)} /> Só os da petição
+          </label>
+        )}
         {aba === "vencidos" && filtrosAtivos && (
           <span className="pequeno mudo">
-            Filtrado: {[grupo && GRUPOS[grupo].rotulo, faixa && FAIXAS.find((f) => f.id === faixa)?.rotulo, situacao && rotuloDe(situacao)].filter(Boolean).join(" · ")}
+            Filtrado: {[grupo && GRUPOS[grupo].rotulo, faixa && FAIXAS.find((f) => f.id === faixa)?.rotulo, situacao && rotuloDe(situacao),
+              soPeticao && "petição de hoje", semInteracao && `sem interação há ${semInteracao}+ dias`].filter(Boolean).join(" · ")}
           </span>
         )}
         {aba !== "excluidos" && (
           <a className="botao secundario pequeno" style={{ marginLeft: "auto" }}
-             href={`/recebiveis/exportar?aba=${aba}&periodo=${aba === "a_vencer" ? periodoFuturo : periodoPassado}${aba === "recebidos" && periodoPassado === "personalizado" ? `&de=${deData}&ate=${ateData}` : ""}`}>
+             href={`/recebiveis/exportar?aba=${aba}&periodo=${aba === "a_vencer" ? periodoFuturo : periodoPassado}${aba === "recebidos" && periodoPassado === "personalizado" ? `&de=${deData}&ate=${ateData}` : ""}${aba === "a_vencer" && periodoFuturo === "personalizado" ? `&de=${deFut}&ate=${ateFut}` : ""}`}>
             Baixar planilha
           </a>
         )}
@@ -243,6 +274,14 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
               <input id="ate" type="date" value={ateData} min={deData} onChange={(e) => { setAteData(e.target.value); setBalde(null); }} />
             </span>
           )}
+          {aba === "a_vencer" && periodoFuturo === "personalizado" && (
+            <span className="intervalo">
+              <label htmlFor="de-fut">de</label>
+              <input id="de-fut" type="date" value={deFut} max={ateFut} onChange={(e) => { setDeFut(e.target.value); setBaldeFuturo(null); }} />
+              <label htmlFor="ate-fut">até</label>
+              <input id="ate-fut" type="date" value={ateFut} min={deFut} onChange={(e) => { setAteFut(e.target.value); setBaldeFuturo(null); }} />
+            </span>
+          )}
           {aba === "a_vencer" ? (
             <span className="previsto">Previsto para receber{baldeFuturo ? ` em ${baldeFuturo.dica}` : ""}: <strong>{moeda(soma(aVencerNoPeriodo, "valor_aberto"))}</strong>{" "}
               <span className="mudo">em {aVencerNoPeriodo.length} título{aVencerNoPeriodo.length === 1 ? "" : "s"}</span>
@@ -267,6 +306,7 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
               {aba === "recebidos" && <Cab col="recebido">Recebido em</Cab>}
               {aba === "vencidos" && <th>Cobrança</th>}
               {aba === "vencidos" && <th>Motivo</th>}
+              {aba === "vencidos" && <Cab col="interacao">Última interação</Cab>}
               {(aba === "recebidos" || aba === "excluidos") && <th>Observação</th>}
               {podeEditar && <th></th>}
             </tr>
@@ -295,7 +335,9 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
                     </td>
                   )}
                   {aba === "a_vencer" && (
-                    <td className="mudo">{t.vencimento ? (diasEntre(hoje, t.vencimento) === 0 ? "hoje" : `${diasEntre(hoje, t.vencimento)} dia${diasEntre(hoje, t.vencimento) === 1 ? "" : "s"}`) : "—"}</td>
+                    <td className="mudo">{t.vencimento ? (diasEntre(hoje, t.vencimento) === 0
+                      ? <span className="etiqueta lembrar" title="Vence hoje: lembre o cliente">🔔 Vence hoje · lembrar o cliente</span>
+                      : `${diasEntre(hoje, t.vencimento)} dia${diasEntre(hoje, t.vencimento) === 1 ? "" : "s"}`) : "—"}</td>
                   )}
                   <td>{moeda(aba === "recebidos" ? t.valor_recebido : aba === "excluidos" ? t.valor : t.valor_aberto)}</td>
                   {aba === "recebidos" && <td>{fmtData(t.recebido_em)}</td>}
@@ -308,6 +350,14 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
                         ? <div className="motivo-cel" title={t.motivo} onClick={(e) => e.currentTarget.classList.toggle("aberto")}>{t.motivo}</div>
                         : <span className="mudo">—</span>}
                       {t.alterado_por && <div className="pequeno mudo" style={{ whiteSpace: "nowrap" }}>{t.alterado_por.split(" ")[0]} · {dataHora(t.alterado_em)}</div>}
+                    </td>
+                  )}
+                  {aba === "vencidos" && (
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      <CelulaInteracao i={interacoes[t.flow_id]} dias={diasSem(t)} naPeticao={t.flow_id in peticao.lista} />
+                      {podeEditar && diasSem(t) !== 0 && (
+                        <div><button className="link-acao" onClick={() => rapido(() => marcarVisto([t.flow_id]))} title="Registra que o título foi visto hoje, sem mudar a anotação">✓ Visto hoje</button></div>
+                      )}
                     </td>
                   )}
                   {aba === "recebidos" && (
@@ -450,7 +500,14 @@ function baldesDoPeriodo(titulos: Recebivel[], periodo: Periodo, hoje: string, i
 }
 
 /* ---------- Gráfico: previsão de recebimentos (a vencer) ---------- */
-function baldesDaPrevisao(titulos: Recebivel[], periodo: Periodo, hoje: string): Balde[] {
+function baldesDaPrevisao(titulos: Recebivel[], periodo: Periodo, hoje: string, intervalo?: { de: string; ate: string }): Balde[] {
+  if (periodo === "personalizado") {
+    if (!intervalo || !intervalo.de || !intervalo.ate || intervalo.de > intervalo.ate) return [];
+    const dias = (Date.parse(intervalo.ate) - Date.parse(intervalo.de)) / 86400000;
+    if (dias <= 62) return baldesPorDia(intervalo.de, intervalo.ate, dias <= 7);
+    const meses = baldesPorMes(intervalo.de, intervalo.ate);
+    return meses.length <= 36 ? meses : baldesPorAno(Number(intervalo.de.slice(0, 4)), Number(intervalo.ate.slice(0, 4)));
+  }
   if (periodo === "semana" || periodo === "mes") return baldesPorDia(hoje, limitesDoPeriodo(hoje, periodo).fim, periodo === "semana");
   if (periodo === "ano") return baldesPorMes(hoje, `${hoje.slice(0, 4)}-12-31`);
   if (periodo === "todos") {
@@ -462,15 +519,17 @@ function baldesDaPrevisao(titulos: Recebivel[], periodo: Periodo, hoje: string):
   return [];
 }
 
-function PanoramaAVencer({ todos, titulos, periodo, hoje, balde, setBalde }: {
+function PanoramaAVencer({ todos, titulos, periodo, hoje, balde, setBalde, intervalo }: {
   todos: Recebivel[]; titulos: Recebivel[]; periodo: Periodo; hoje: string; balde: Balde | null; setBalde: (b: Balde | null) => void;
+  intervalo: { de: string; ate: string };
 }) {
   const valor = (l: Recebivel[]) => l.reduce((s, t) => s + Number(t.valor_aberto), 0);
   const ate = (dias: number) => { const d = new Date(`${hoje}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + dias); const fim = isoDe(d); return todos.filter((t) => t.vencimento && t.vencimento <= fim); };
   const prox = [{ rotulo: "Próximos 7 dias", l: ate(7) }, { rotulo: "Próximos 30 dias", l: ate(30) }, { rotulo: "Próximos 90 dias", l: ate(90) }];
-  const baldes = baldesDaPrevisao(titulos, periodo, hoje);
+  const baldes = baldesDaPrevisao(titulos, periodo, hoje, intervalo);
+  const livre = periodo === "personalizado";
   // Título com vencimento já passado mas ainda "a vencer" no Flow cai no primeiro balde.
-  const doBalde = (b: Balde, i: number) => titulos.filter((t) => t.vencimento && t.vencimento <= b.fim && (i === 0 || t.vencimento >= b.inicio));
+  const doBalde = (b: Balde, i: number) => titulos.filter((t) => t.vencimento && t.vencimento <= b.fim && (i === 0 || t.vencimento >= b.inicio) && (!livre || t.vencimento >= b.inicio));
   const valores = baldes.map((b, i) => valor(doBalde(b, i)));
   const qtds = baldes.map((b, i) => doBalde(b, i).length);
   const max = Math.max(1, ...valores);
@@ -499,7 +558,7 @@ function PanoramaAVencer({ todos, titulos, periodo, hoje, balde, setBalde }: {
                   key={b.id}
                   className={`coluna-tempo${ativo ? " ativo" : ""}${balde && !ativo ? " apagada" : ""}`}
                   disabled={qtds[i] === 0}
-                  onClick={() => setBalde(ativo ? null : { ...b, inicio: i === 0 ? "0000-01-01" : b.inicio })}
+                  onClick={() => setBalde(ativo ? null : { ...b, inicio: i === 0 && !livre ? "0000-01-01" : b.inicio })}
                   aria-pressed={ativo}
                   title={`${b.dica}: ${moeda(valores[i])} em ${qtds[i]} título${qtds[i] === 1 ? "" : "s"}${qtds[i] ? " — clique para filtrar" : ""}`}
                 >
@@ -916,6 +975,64 @@ function GerenciarSituacoes({ situacoes }: { situacoes: Situacao[] }) {
           </form>
         </>
       )}
+    </section>
+  );
+}
+
+/* ---------- Petição inicial de cobrança ---------- */
+function CelulaInteracao({ i, dias, naPeticao }: { i?: Interacao; dias: number | null; naPeticao: boolean }) {
+  if (dias === 0) return <span className="etiqueta verde">✓ Hoje{i?.por ? ` · ${i.por.split(" ")[0]}` : ""}</span>;
+  return (
+    <>
+      <span className={dias == null || dias >= 7 ? "atrasado" : ""}>{dias == null ? "Nunca" : `há ${dias} dia${dias === 1 ? "" : "s"}`}</span>
+      {i && <div className="pequeno mudo">{i.tipo === "visto" ? "visto" : "anotação"}{i.por ? ` · ${i.por.split(" ")[0]}` : ""}</div>}
+      {naPeticao && <div><span className="etiqueta amarelo">Petição: falta hoje</span></div>}
+    </>
+  );
+}
+
+const diaBr = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" });
+
+function PainelPeticao({ peticao, hoje, podeEditar, soPeticao, verLista }: {
+  peticao: EstadoPeticao; hoje: string; podeEditar: boolean; soPeticao: boolean; verLista: () => void;
+}) {
+  const [erro, setErro] = useState<string | null>(null);
+  const [pendente, iniciar] = useTransition();
+  const ids = Object.keys(peticao.lista);
+  const total = ids.length, feitos = ids.filter((k) => peticao.lista[k]).length, faltam = total - feitos;
+  const p = peticao.hoje;
+  const rodar = (fn: () => Promise<{ erro?: string }>) => iniciar(async () => { setErro(null); const r = await fn(); if (r.erro) setErro(r.erro); });
+  return (
+    <section className={`peticao${p?.finalizada_em ? " ok" : p ? " andamento" : ""}`}>
+      {peticao.anterior && (
+        <div className="peticao-alerta">
+          ⚠️ A petição de <b>{diaBr(peticao.anterior.dia)}</b> {peticao.anterior.iniciada ? "foi iniciada e não foi finalizada" : "não foi feita"}.
+        </div>
+      )}
+      <div className="peticao-linha">
+        <div style={{ flex: 1, minWidth: 240 }}>
+          <strong>Petição inicial de cobrança · {diaBr(hoje)}</strong>
+          <div className="pequeno mudo">
+            {p?.finalizada_em
+              ? `Finalizada às ${new Date(p.finalizada_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}${p.finalizada_por ? ` por ${p.finalizada_por}` : ""} · ${p.qtd_feitos ?? feitos} título${(p.qtd_feitos ?? feitos) === 1 ? "" : "s"} atualizado${(p.qtd_feitos ?? feitos) === 1 ? "" : "s"}.`
+              : p
+                ? `Iniciada às ${new Date(p.iniciada_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}${p.iniciada_por ? ` por ${p.iniciada_por}` : ""}. Cada inadimplente sem previsão precisa de uma anotação nova ou do "✓ Visto hoje".`
+                : `${total} inadimplente${total === 1 ? "" : "s"} sem previsão de pagamento (ou com a previsão vencida) para atualizar hoje. Inicie e finalize no mesmo dia.`}
+          </div>
+          {p && !p.finalizada_em && total > 0 && (
+            <div className="peticao-barra" aria-label={`${feitos} de ${total} atualizados`}><i style={{ width: `${Math.round((feitos / total) * 100)}%` }} /></div>
+          )}
+        </div>
+        {p && !p.finalizada_em && <span className="peticao-conta"><b>{feitos}</b> de {total}</span>}
+        {podeEditar && !p && <button className="botao" disabled={pendente} onClick={() => rodar(iniciarPeticao)}>{pendente ? "Iniciando…" : "Iniciar a petição de hoje"}</button>}
+        {p && !p.finalizada_em && !soPeticao && <button className="botao secundario" onClick={verLista}>Ver os {faltam ? `${faltam} que faltam` : "da petição"}</button>}
+        {podeEditar && p && !p.finalizada_em && (
+          <button className="botao" disabled={pendente || faltam > 0} title={faltam ? `Faltam ${faltam}` : undefined} onClick={() => rodar(finalizarPeticao)}>
+            {pendente ? "Finalizando…" : faltam ? `Finalizar (faltam ${faltam})` : "Finalizar a petição"}
+          </button>
+        )}
+      </div>
+      {erro && <div className="erro" style={{ marginTop: 8 }}>{erro}</div>}
     </section>
   );
 }
