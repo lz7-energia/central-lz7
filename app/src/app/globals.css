@@ -750,3 +750,4 @@ a.link-cliente:hover strong { text-decoration: underline; color: var(--marca); }
 .peticao-conta { font-size: 0.95rem; color: var(--texto-2); }
 .peticao-conta b { font-size: 1.3rem; color: var(--texto); }
 .etiqueta.lembrar { background: #f3f7d9; color: #4d5a07; border: 1px solid #d9e48a; white-space: nowrap; }
+.aviso-validado { background: #fff8d6; border: 1px solid #ecd77a; border-left: 4px solid #d9b400; color: #5c4a00; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; line-height: 1.45; }

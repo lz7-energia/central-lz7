@@ -203,6 +203,11 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   navegador): `dfc/Graficos.tsx`, SVG próprio seguindo o skill de dataviz — entradas × saídas por dia (até 62 dias) ou mês (azul `#2a78d6`
   × vermelho `#e34948`, validados), saldo dia a dia a partir da conciliação, e rankings (10 maiores + Outros) de saídas/entradas por
   natureza e centro de custo; clique no ranking acrescenta o filtro. Os gráficos usam os lançamentos já filtrados.
+- **Mês validado** (30/11/2026, migração `20261130000042_dfc_validado.sql`): para um mês em `dfc_validacoes`, a tela mostra as linhas de
+  `dfc_validado` (planilha acertada pela equipe: natureza, grupo e centro de custo), não as do Flow; os outros meses seguem o Flow.
+  A tela lê a view `dfc_lancamentos_tela` (Flow fora dos meses validados + validadas, coluna `validado`) e mostra o aviso amarelo
+  "Validação de <mês>: diferente do Flow". Outubro/2026 entrou por um SQL à parte (nomes de clientes/fornecedores; não vai ao repositório),
+  com a grafia de grupo/natureza unificada pela mais usada. Novembro ainda vem do Flow.
 
 ### Financiamento e confirmação de pagamento (Financeiro, `/financiamento`)
 

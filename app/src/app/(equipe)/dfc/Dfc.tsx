@@ -11,7 +11,11 @@ export type Lancamento = {
   historico_baixa: string | null; banco: string | null; os: string | null; codigo_projeto: string | null;
   juros: number | null; multa: number | null; desconto: number | null; valor_titulo: number | null; valor_pago_titulo: number | null;
   natureza_id: number | null; natureza: string | null; natureza_grupo: string | null; centro_id: number | null; centro: string | null;
+  validado?: boolean;
 };
+export type Validacao = { mes: string; titulo: string; observacao: string | null; importada_em: string };
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const nomeMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]}/${m.slice(0, 4)}`;
 export type SaldoBanco = { banco: string; ate: string; saldo: number };
 
 const LIMITE = 500;
@@ -73,7 +77,9 @@ function atalhos(hoje: string) {
   return [periodo("Este mês", hoje.slice(0, 8) + "01", hoje), periodo("Mês passado", pm + "-01", fimPm), periodo("Este ano", `${a}-01-01`, hoje)];
 }
 
-export function Dfc({ lancamentos, de, ate, saldos, antes }: { lancamentos: Lancamento[]; de: string; ate: string; saldos: SaldoBanco[]; antes: string }) {
+export function Dfc({ lancamentos, de, ate, saldos, antes, validacoes = [] }: {
+  lancamentos: Lancamento[]; de: string; ate: string; saldos: SaldoBanco[]; antes: string; validacoes?: Validacao[];
+}) {
   const [f, setF] = useState(TEXTO0);
   const [m, setM] = useState<Multi>(MULTI0);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -151,6 +157,14 @@ export function Dfc({ lancamentos, de, ate, saldos, antes }: { lancamentos: Lanc
           ))}
         </div>
       </form>
+
+      {validacoes.map((v) => (
+        <div key={v.mes} className="aviso-validado" role="note">
+          <strong>Validação de {nomeMes(v.mes)}: diferente do Flow.</strong>{" "}
+          Os lançamentos de {MESES[Number(v.mes.slice(5, 7)) - 1]} seguem a planilha validada pela equipe (natureza, grupo e centro de custo acertados),
+          não o que está no Flow.{v.observacao ? ` ${v.observacao}` : ""}
+        </div>
+      ))}
 
       <div className="resumo">
         <div className="indicador">
