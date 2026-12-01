@@ -26,8 +26,10 @@ const temAlgum = (vals: (string | null | undefined)[], q: string) => {
   const termos = q.split(",").map((t) => t.trim()).filter(Boolean);
   return !termos.length || termos.some((t) => vals.some((v) => tem(v, t)));
 };
-type Multi = { centros: string[]; grupos: string[]; naturezas: string[]; bancos: string[] };
-const MULTI0: Multi = { centros: [], grupos: [], naturezas: [], bancos: [] };
+// "pares": natureza clicada dentro de um grupo no "Por natureza" = filtro "grupo › natureza" (a mesma natureza existe em vários grupos).
+type Multi = { centros: string[]; grupos: string[]; naturezas: string[]; bancos: string[]; pares: string[] };
+const MULTI0: Multi = { centros: [], grupos: [], naturezas: [], bancos: [], pares: [] };
+const SEP = " › ";
 const TEXTO0 = { sentido: "", min: "", max: "", pessoa: "", descricao: "", os: "", projeto: "" };
 
 /** Lista suspensa com caixas de marcar (vários valores) e busca. */
@@ -103,6 +105,7 @@ export function Dfc({ lancamentos, de, ate, saldos, antes, validacoes = [] }: {
       temAlgum([l.pessoa, l.pessoa_razao], f.pessoa) && temAlgum([l.descricao, l.historico_baixa], f.descricao) &&
       (!m.centros.length || m.centros.includes(l.centro ?? "")) && (!m.grupos.length || m.grupos.includes(l.natureza_grupo ?? "")) &&
       (!m.naturezas.length || m.naturezas.includes(l.natureza ?? "")) && (!m.bancos.length || m.bancos.includes(l.banco ?? "")) &&
+      (!m.pares.length || m.pares.includes(`${l.natureza_grupo ?? ""}${SEP}${l.natureza ?? ""}`)) &&
       temAlgum([l.os], f.os) && temAlgum([l.codigo_projeto], f.projeto),
     ).sort((a, b) => b.data_baixa.localeCompare(a.data_baixa) || a.titulo_id.localeCompare(b.titulo_id));
   }, [lancamentos, f, m]);
@@ -278,7 +281,7 @@ export function Dfc({ lancamentos, de, ate, saldos, antes, validacoes = [] }: {
             {grupos.map(([g, G]) => (
               <GrupoLinhas key={g} nome={g} G={G} aberto={abertos.has(g)}
                 alternar={() => setAbertos((s) => { const n = new Set(s); if (n.has(g)) n.delete(g); else n.add(g); return n; })}
-                filtrar={(nat) => alternar("naturezas", nat)} />
+                filtrar={(nat) => alternar("pares", `${g}${SEP}${nat}`)} />
             ))}
           </tbody>
         </table></div>
