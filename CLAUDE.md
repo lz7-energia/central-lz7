@@ -416,6 +416,12 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   consumo e consumidor final (5929, 5656, 6106, 6108…) não toma; fora das listas → pendente. O PIS destacado pelo fornecedor não decide
   (o escritório credita compra de Simples). Decisão da equipe ou do escritório (`credito_origem` manual/escritorio) nunca é sobrescrita
   e vira sugestão para o mesmo fornecedor (`historico`). Serviços recebidos não tomam crédito.
+- **Conferência com o Flow e ordenação** (01/12/2026, migração `20261201000044_fiscal_conferencia.sql`): a sincronização grava em
+  `fiscal_conferencia` (mês × origem) quantas notas válidas/canceladas o Flow tem e os ids; a tela mostra No Flow × Na central × Faltando ×
+  Sem XML ainda, com o botão **Forçar puxar** (corpo `{"mes": "AAAA-MM"}`: esse mês vai na frente). A função passou a trabalhar por tempo
+  (~110 s, até 400 downloads) em vez de 35 XMLs, faz as saídas antes das recebidas e grava a nota sem XML como pendente ("XML ainda não
+  baixado") em vez de pular. Causa de novembro incompleto: o `agendar-fiscal.sql` nunca tinha sido rodado (só rodava no clique).
+  Tabelas e pendentes ordenam por data, número, nome e valor.
 - **Conferência com o escritório:** a equipe envia os PDFs (relação de entradas/saídas de PIS e COFINS, memória de cálculo, DARF);
   `lib/fiscal-escritorio.ts` lê o texto (unpdf) → `fiscal_escritorio_notas` / `fiscal_escritorio_apuracao` (`fiscal_importar_escritorio`).
   `conferir()` (`lib/fiscal.ts`) lista as diferenças nota a nota; "Seguir o escritório" = `fiscal_marcar_credito(ids, credito, 'escritorio')`.

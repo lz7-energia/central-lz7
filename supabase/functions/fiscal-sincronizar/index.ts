@@ -201,7 +201,10 @@ if (typeof (globalThis as any).Deno !== "undefined") {
   const Deno = (globalThis as any).Deno;
   const RAIZ = (Deno.env.get("FLOW_API_RAIZ") ?? "https://api.flow2.com.br").replace(/\/$/, "");
   const TOKEN = Deno.env.get("FLOW_API_TOKEN") ?? "";
-  const LIMITE_DOWNLOADS = 35; // XMLs/detalhes por execução (o resto vai nas próximas)
+  // Cada execução trabalha por tempo (~110 s, abaixo do limite da Edge Function) e no máximo 400 downloads; o resto vai nas próximas.
+  // (Antes eram 35 XMLs por execução: sem o agendamento ligado, novembro ficou com notas faltando — 01/12/2026.)
+  const LIMITE_DOWNLOADS = 400;
+  const TEMPO_MS = 110_000;
   const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   async function flow(caminho: string, comoTexto = false): Promise<any> {
@@ -234,7 +237,11 @@ if (typeof (globalThis as any).Deno !== "undefined") {
     return out;
   }
 
-  Deno.serve(async () => {
+  Deno.serve(async (req: Request) => {
+    // Corpo opcional: {"mes": "2026-11"} põe as notas desse mês na frente (botão "Forçar puxar" da tela).
+    const corpo: any = await req.json().catch(() => ({}));
+    const mesPrior: string | null = /^\d{4}-\d{2}$/.test(String(corpo?.mes ?? "")) ? corpo.mes : null;
+    const FIM = Date.now() + TEMPO_MS;
     const { createClient } = await import("npm:@supabase/supabase-js@2");
     const sb = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
     if (!TOKEN) return Response.json({ erro: "FLOW_API_TOKEN não configurado" }, { status: 500 });
@@ -244,6 +251,17 @@ if (typeof (globalThis as any).Deno !== "undefined") {
     const { data: reg } = await sb.from("sincronizacoes").insert({ recurso: "fiscal" }).select("id").single();
     const resumo: any = { recebidas: 0, saidaProdutos: 0, saidaServicos: 0, xmlBaixados: 0, pendentesDeDownload: 0, canceladas: 0, duplicadas: 0, avisos: [] as string[] };
     let downloads = 0;
+    const semTempo = () => downloads >= LIMITE_DOWNLOADS || Date.now() > FIM;
+    const primeiroOMes = <T,>(arr: T[], data: (x: T) => string | null) =>
+      mesPrior ? [...arr].sort((a, b) => Number(competencia(data(b)) === mesPrior) - Number(competencia(data(a)) === mesPrior)) : arr;
+    // Conferência com o Flow: quantas notas válidas (e canceladas) o Flow tem em cada mês, por origem, e quais (ids).
+    const conferencia = new Map<string, { flow_qtd: number; flow_canceladas: number; flow_ids: string[] }>();
+    const contar = (origem: string, id: string, data: string | null, cancelada: boolean) => {
+      const mes = competencia(data); if (!mes || mes < DESDE.slice(0, 7)) return;
+      const k = `${mes}|${origem}`; const c = conferencia.get(k) ?? { flow_qtd: 0, flow_canceladas: 0, flow_ids: [] };
+      if (cancelada) c.flow_canceladas++; else { c.flow_qtd++; c.flow_ids.push(id); }
+      conferencia.set(k, c);
+    };
     try {
       // O Supabase devolve no máximo 1000 linhas por consulta: lê em páginas.
       const atuais: any[] = [];
@@ -307,7 +325,7 @@ if (typeof (globalThis as any).Deno !== "undefined") {
           const { data } = await sb.from("fiscal_xml").select("xml").eq("origem", origem).eq("flow_id", flowId).single();
           return data?.xml ?? null;
         }
-        if (downloads >= LIMITE_DOWNLOADS) { resumo.pendentesDeDownload++; return undefined as any; }
+        if (semTempo()) { resumo.pendentesDeDownload++; return undefined as any; }
         downloads++;
         try {
           const xml = await flow(caminho, true);
@@ -320,8 +338,21 @@ if (typeof (globalThis as any).Deno !== "undefined") {
         return null;
       };
 
+      // Nota que ainda não deu tempo de baixar: entra como pendente "aguardando o XML" (antes ela nem aparecia na central).
+      const guardarSemXml = async (origem: string, flowId: string, linha: any) => {
+        if (porChave.has(`${origem}|${flowId}`)) return;
+        const dados = { origem, flow_id: flowId, ...linha, status: "pendente", categoria: null,
+          motivo: "XML ainda não baixado do Flow: vem numa das próximas rodadas da sincronização.", sincronizado_em: new Date().toISOString() };
+        const { data: s, error } = await sb.from("fiscal_notas").upsert(dados, { onConflict: "origem,flow_id" }).select("id").single();
+        if (error) throw new Error(`gravar nota ${linha.numero}: ${error.message}`);
+        atuais.push({ ...dados, id: s.id }); porChave.set(`${origem}|${flowId}`, { ...dados, id: s.id });
+        resumo.semXmlAinda = (resumo.semXmlAinda ?? 0) + 1;
+      };
+
+      const secaoRecebidas = async () => {
       // 1) Notas recebidas (produto e serviço)
-      const eventos = await paginas(`documentosEntrada/eventos/?dataEmissaoMaiorOuIgual=${DESDE}`, undefined, 50);
+      const eventos = primeiroOMes(await paginas(`documentosEntrada/eventos/?dataEmissaoMaiorOuIgual=${DESDE}`, undefined, 50), (e: any) => e.dataEmissao);
+      for (const e of eventos) contar("recebida", String(e.id), e.dataEmissao, !!e.dataCancelamento || /cancel/i.test(e.situacao ?? ""));
       for (const e of eventos) {
         const id = String(e.id);
         const cancelada = !!e.dataCancelamento || /cancel/i.test(e.situacao ?? "");
@@ -329,7 +360,16 @@ if (typeof (globalThis as any).Deno !== "undefined") {
         const servico = !!e.tipoDocumentoNfse;
         const metodo = servico ? "obterArquivosNotasRecebidasNfse" : "obterArquivosNotasRecebidas";
         const xml = await baixarXml("recebida", id, `documentosEntrada/eventos/${metodo}?chavesNotas=${encodeURIComponent(e.chaveNfe ?? "")}&enviaXml=true&enviaPdf=false`);
-        if (xml === undefined) continue; // limite de downloads desta execução: fica para a próxima
+        if (xml === undefined) { // sem tempo nesta execução: entra como pendente e o XML vem na próxima
+          await guardarSemXml("recebida", id, {
+            chave: e.chaveNfe ?? null, numero: String(e.numeroNota ?? ""), tipo_doc: servico ? "nfse" : "resumo", direcao: "entrada",
+            data_emissao: dataSP(e.dataEmissao), competencia: competencia(e.dataEmissao),
+            emitente_cnpj: soDigitos(e.documentoEmitente), emitente_nome: e.nomeEmitente ?? null,
+            dest_cnpj: soDigitos(e.cnpjDestinatario), dest_nome: e.nomeEmpresaDestinataria ?? null,
+            valor_total: num(e.valorTotal), xml_completo: false, correcoes: [], extras: { situacao: e.situacao, nfeCompleta: e.nfeCompleta },
+          });
+          continue;
+        }
         const x = lerXml(xml ?? "");
         const correcoes = e.numeroCartaCorrecao > 0 ? [{ numero: e.numeroCartaCorrecao, data: e.dataCartaCorrecao, texto: e.cartaCorrecao }] : [];
         const valor = x.vNF ?? num(e.valorTotal);
@@ -348,10 +388,13 @@ if (typeof (globalThis as any).Deno !== "undefined") {
         const cls = servico ? classificarRecebidaServico(valor, base.pis_xml, base.cofins_xml, base.iss_xml) : classificarRecebidaProduto(x, e.nfeCompleta !== false, historicoCredito.get(soDigitos(x.emitCnpj ?? e.documentoEmitente) ?? "")?.credito ?? null);
         await salvar("recebida", id, base, cls); resumo.recebidas++;
       }
+      };
 
+      const secaoSaidaProdutos = async () => {
       // 2) Notas de produto emitidas pela LZ7
       const docs = (await paginas("v1/documentosSaida/?sortField=numeroNota&sortType=desc&carregarValorTotalNota=true&carregarCfops=true", (d) => (d.dataEmissao ?? "9") < DESDE))
         .filter((d) => (d.dataEmissao ?? "") >= DESDE && !d.homologacao);
+      primeiroOMes(docs, (d: any) => d.dataEmissao).forEach((d, i) => { docs[i] = d; });
       // Só vale nota AUTORIZADA na Sefaz. O Flow guarda também documentos "FINALIZADO" (nunca transmitidos) com o mesmo
       // número de uma nota autorizada; eles não são nota fiscal e saem da central (visto na tela do Flow em 14/11/2026).
       // Vale também para notas já gravadas: um documento que deixou de ser válido sai da apuração.
@@ -362,6 +405,7 @@ if (typeof (globalThis as any).Deno !== "undefined") {
       const valida = (d: any) => { const x = situacao(d); return !x || /^autorizado|aguardando aprova|aguardando cancel|erro cancel/i.test(x); };
       const cancelada = (d: any) => !!d.dataCancelamento || /^cancelad/i.test(situacao(d));
       const naoAutorizados = docs.filter((d) => !cancelada(d) && !valida(d)).map((d) => String(d.id));
+      for (const d of docs) if (cancelada(d) || valida(d)) contar("saida_produto", String(d.id), d.dataEmissao, cancelada(d));
       resumo.situacoesSaida = Object.fromEntries([...new Set(docs.map(situacao))].map((x) => [x || "(vazio)", docs.filter((d) => situacao(d) === x).length]));
       if (naoAutorizados.length) {
         const sair = atuais.filter((n: any) => n.origem === "saida_produto" && naoAutorizados.includes(String(n.flow_id)));
@@ -381,7 +425,16 @@ if (typeof (globalThis as any).Deno !== "undefined") {
         const ant: any = porChave.get(`saida_produto|${id}`);
         let det: any = null;
         if (!ant || ant.status === "pendente") {
-          if (downloads >= LIMITE_DOWNLOADS) { resumo.pendentesDeDownload++; continue; }
+          if (semTempo()) {
+            resumo.pendentesDeDownload++;
+            await guardarSemXml("saida_produto", id, {
+              chave: d.chaveDanfe ?? null, numero: String(d.numeroNota ?? ""), tipo_doc: "nfe", direcao: /entrada/i.test(d.entradaSaida ?? "") ? "entrada" : "saida",
+              data_emissao: dataSP(d.dataEmissao), competencia: competencia(d.dataEmissao), emitente_cnpj: "41466492000192", emitente_nome: "LZ7 ENERGIA LTDA",
+              dest_nome: nomeDest(d), valor_total: num(d.valorTotalNotaFiscal), xml_completo: false,
+              extras: { entradaSaida: d.entradaSaida, situacaoDocumento: d.situacaoDocumento, serie: d.serieNota },
+            });
+            continue;
+          }
           downloads++;
           det = await flow(`v1/documentosSaida/${id}`).catch(() => null);
           Object.keys(det ?? {}).forEach((k) => camposDetalhe.add(k));
@@ -407,10 +460,16 @@ if (typeof (globalThis as any).Deno !== "undefined") {
         await salvar("saida_produto", id, linha, classificarEmitidaProduto(d.entradaSaida, cfops, valor, pisInf, cofinsInf, icmsInf, ipiInf)); resumo.saidaProdutos++;
       }
       resumo.camposDetalheSaida = [...camposDetalhe].filter((k) => /valor|pis|cofins|icms|ipi|cfop/i.test(k)).sort();
+      };
 
+      const secaoSaidaServicos = async () => {
       // 3) Notas de serviço emitidas pela LZ7
-      const nfs = (await paginas("v1/notasFiscaisServico/?sortField=dataCadastro&sortType=desc&carregarValorTotal=true"))
-        .filter((n) => (n.dataAutorizacao ?? n.dataCompetencia ?? n.dataCadastro ?? "") >= DESDE);
+      const nfs = primeiroOMes((await paginas("v1/notasFiscaisServico/?sortField=dataCadastro&sortType=desc&carregarValorTotal=true"))
+        .filter((n) => (n.dataAutorizacao ?? n.dataCompetencia ?? n.dataCadastro ?? "") >= DESDE), (n: any) => n.dataAutorizacao ?? n.dataCompetencia ?? n.dataCadastro);
+      for (const n of nfs) {
+        const canc = !!n.dataCancelamento || /cancel/i.test(n.situacao ?? "");
+        if (canc || /autoriz/i.test(n.situacao ?? "")) contar("saida_servico", String(n.id), n.dataAutorizacao ?? n.dataCompetencia ?? n.dataCadastro, canc);
+      }
       for (const n of nfs) {
         const id = String(n.id);
         if (n.dataCancelamento || /cancel/i.test(n.situacao ?? "")) { await cancelar("saida_servico", id, n.dataCancelamento, null); continue; }
@@ -418,7 +477,7 @@ if (typeof (globalThis as any).Deno !== "undefined") {
         let iss: number | null = null; let xml: string | null = null;
         if (n.linkDownloadXml) {
           if (temXml.has(`saida_servico|${id}`)) xml = (await sb.from("fiscal_xml").select("xml").eq("origem", "saida_servico").eq("flow_id", id).single()).data?.xml ?? null;
-          else if (downloads < LIMITE_DOWNLOADS) {
+          else if (!semTempo()) {
             downloads++;
             try { const r = await fetch(n.linkDownloadXml); if (r.ok) { xml = await r.text(); if (xml.trim().startsWith("<")) { await sb.from("fiscal_xml").upsert({ origem: "saida_servico", flow_id: id, xml }); resumo.xmlBaixados++; } else xml = null; } }
             catch (e) { resumo.avisos.push(`XML NFS-e ${n.numeroNf}: ${(e as Error).message}`); }
@@ -436,6 +495,19 @@ if (typeof (globalThis as any).Deno !== "undefined") {
         };
         await salvar("saida_servico", id, linha, classificarEmitidaServico(valor, linha.pis_xml, linha.cofins_xml, iss)); resumo.saidaServicos++;
       }
+      };
+
+      // Saídas primeiro (são poucas e são a base do débito); depois as recebidas.
+      await secaoSaidaProdutos();
+      await secaoSaidaServicos();
+      await secaoRecebidas();
+      if (conferencia.size) {
+        const agora = new Date().toISOString();
+        const linhas = [...conferencia].map(([k, c]) => { const [mes, origem] = k.split("|"); return { mes, origem, ...c, atualizado_em: agora }; });
+        const { error } = await sb.from("fiscal_conferencia").upsert(linhas, { onConflict: "mes,origem" });
+        if (error) resumo.avisos.push(`conferência: ${error.message}`);
+      }
+      resumo.mesPrioritario = mesPrior;
       await sb.from("sincronizacoes").update({ terminada_em: new Date().toISOString(), sucesso: true, registros: resumo.recebidas + resumo.saidaProdutos + resumo.saidaServicos }).eq("id", reg.id);
       return Response.json(resumo);
     } catch (e) {

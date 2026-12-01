@@ -16,13 +16,14 @@ export async function decidir(id: number, decisao: "modelo" | "despesas" | "agua
   return { ok: decisao === "aguardar" ? "Marcada para aguardar o XML." : "Decisão registrada." };
 }
 
-/** Sincronizar agora: chama a Edge Function (só leitura no Flow). Cada execução baixa até 35 XMLs; chame de novo se faltar. */
-export async function sincronizarAgora(): Promise<Resultado & { resumo?: Record<string, unknown> }> {
+/** Sincronizar agora: chama a Edge Function (só leitura no Flow). Cada execução trabalha ~2 minutos; chame de novo se faltar.
+ *  Com mes ("Forçar puxar"), as notas desse mês vão na frente. */
+export async function sincronizarAgora(mes?: string): Promise<Resultado & { resumo?: Record<string, unknown> }> {
   if (!(await equipe())) return { erro: "Sessão expirada. Entre de novo." };
   const funcao = process.env.FISCAL_FUNCAO || "fiscal-sincronizar";
   try {
     const r = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/${funcao}`, {
-      method: "POST", headers: { Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": "application/json" }, body: "{}",
+      method: "POST", headers: { Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(mes && /^\d{4}-\d{2}$/.test(mes) ? { mes } : {}),
       signal: AbortSignal.timeout(170_000),
     });
     const j = await r.json().catch(() => ({}));
@@ -30,7 +31,7 @@ export async function sincronizarAgora(): Promise<Resultado & { resumo?: Record<
     if (r.status === 429) return { ok: "Já há uma sincronização rodando. Aguarde um pouco." };
     if (!r.ok) return { erro: `A sincronização falhou${j.erro ? `: ${j.erro}` : ""}.` };
     const falta = Number(j.pendentesDeDownload) || 0;
-    return { ok: `Sincronizado: ${j.recebidas ?? 0} recebidas, ${j.saidaProdutos ?? 0} de produto e ${j.saidaServicos ?? 0} de serviço emitidas.${j.naoAutorizadosRetirados ? ` ${j.naoAutorizadosRetirados} documento(s) não autorizados na Sefaz saíram da apuração.` : ""}${j.situacoesSaida ? ` Situações no Flow: ${Object.entries(j.situacoesSaida).map(([k, v]) => `${k} ${v}`).join(", ")}.` : ""}${falta ? ` Faltam ${falta} XMLs: clique de novo.` : ""}`, resumo: j };
+    return { ok: `Sincronizado: ${j.recebidas ?? 0} recebidas, ${j.saidaProdutos ?? 0} de produto e ${j.saidaServicos ?? 0} de serviço emitidas.${j.naoAutorizadosRetirados ? ` ${j.naoAutorizadosRetirados} documento(s) não autorizados na Sefaz saíram da apuração.` : ""}${j.situacoesSaida ? ` Situações no Flow: ${Object.entries(j.situacoesSaida).map(([k, v]) => `${k} ${v}`).join(", ")}.` : ""}${falta ? ` Ainda faltam ${falta} XMLs (as notas já aparecem como pendentes): clique de novo.` : ""}`, resumo: j };
   } catch {
     return { erro: "Não consegui falar com a sincronização. Tente de novo em instantes." };
   }
