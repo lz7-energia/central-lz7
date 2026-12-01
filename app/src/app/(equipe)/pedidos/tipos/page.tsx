@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { supabaseUsuario } from "@/lib/supabase/server";
 import type { Campo } from "@/lib/tipos";
-import { EditorTipo, BotoesTipo } from "./Componentes";
+import { EditorTipo, BotoesTipo, PlannerSetor } from "./Componentes";
 
 export const metadata: Metadata = { title: "Tipos de pedido" };
 export const dynamic = "force-dynamic";
@@ -12,9 +12,10 @@ type Tipo = { id: number; setor_id: string; nome: string; prazo_dias: number; ca
 export default async function TiposPedido({ searchParams }: { searchParams: Promise<{ editar?: string; novo?: string }> }) {
   const sp = await searchParams;
   const sb = await supabaseUsuario();
-  const [{ data: setores }, { data: tipos }] = await Promise.all([
-    sb.from("setores").select("id, nome").order("ordem"),
+  const [{ data: setores }, { data: tipos }, { data: equipe }] = await Promise.all([
+    sb.from("setores").select("id, nome, planner_pessoas, planner_todos").order("ordem"),
     sb.from("tipos_pedido").select("id, setor_id, nome, prazo_dias, campos, ativo, ordem").order("ordem").order("nome"),
+    sb.from("perfis").select("id, nome").eq("ativo", true).in("papel", ["equipe", "admin"]).order("nome"),
   ]);
   const lista = (tipos ?? []) as Tipo[];
   const editando = sp.editar ? lista.find((t) => t.id === Number(sp.editar)) : null;
@@ -48,6 +49,7 @@ export default async function TiposPedido({ searchParams }: { searchParams: Prom
               <h2 style={{ margin: 0 }}>{s.nome}</h2>
               <Link href={`/pedidos/tipos?novo=${s.id}`} className="botao pequeno">+ Novo tipo</Link>
             </div>
+            <PlannerSetor setorId={s.id} todos={!!s.planner_todos} pessoas={(s.planner_pessoas as string[]) ?? []} equipe={equipe ?? []} />
             {ativos.length === 0 && <p className="mudo pequeno">Nenhum tipo neste setor.</p>}
             <ul className="tipos-lista">
               {ativos.map((t) => (

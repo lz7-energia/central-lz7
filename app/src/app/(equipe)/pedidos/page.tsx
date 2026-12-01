@@ -5,6 +5,7 @@ import { supabaseUsuario } from "@/lib/supabase/server";
 import { STATUS, STATUS_ABERTOS, type StatusPedido } from "@/lib/tipos";
 import { data as fmtData, dataHora, hojeSP } from "@/lib/formato";
 import { TempoReal } from "./TempoReal";
+import { BotaoWhats } from "./[id]/Extras";
 
 export const metadata: Metadata = { title: "Pedidos" };
 
@@ -16,6 +17,8 @@ type Linha = {
   criado_em: string;
   setor_id: string;
   origem: string;
+  gestor_colab_id: string | null;
+  pago_em: string | null;
   tipos_pedido: { nome: string } | null;
   solicitantes: { nome: string } | null;
   responsavel: { nome: string } | null;
@@ -49,7 +52,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
   let q = sb
     .from("pedidos")
     .select(
-      "id, protocolo, status, prazo, criado_em, setor_id, origem, tipos_pedido(nome), solicitantes(nome), responsavel:perfis(nome)",
+      "id, protocolo, status, prazo, criado_em, setor_id, origem, gestor_colab_id, pago_em, tipos_pedido(nome), solicitantes(nome), responsavel:perfis(nome)",
     )
     .order("criado_em", { ascending: false })
     .limit(300);
@@ -60,6 +63,11 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
   const { data, error } = await q;
   const pedidos = (data ?? []) as unknown as Linha[];
   const hoje = hojeSP();
+  const idsGestores = [...new Set(pedidos.filter((p) => p.status === "aguardando_aprovacao" && p.gestor_colab_id).map((p) => p.gestor_colab_id!))];
+  const { data: gestores } = idsGestores.length
+    ? await sb.from("solicitantes").select("colab_id, nome").in("colab_id", idsGestores)
+    : { data: [] as { colab_id: string; nome: string }[] };
+  const nomeGestor = new Map((gestores ?? []).map((g) => [g.colab_id, g.nome]));
 
   return (
     <>
@@ -70,6 +78,8 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
           <p className="sub">Fila de pedidos abertos pelos colaboradores e pelos módulos da central.</p>
         </div>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <Link href="/pedidos/valores" className="botao secundario pequeno">Valores a pagar</Link>
+        <Link href="/pedidos/links" className="botao secundario pequeno">Links do portal</Link>
         <Link href="/pedidos/tipos" className="botao secundario pequeno">Tipos de pedido</Link>
         <form className="filtros" style={{ margin: 0 }} action="/pedidos">
           {filtros.setor && <input type="hidden" name="setor" value={filtros.setor} />}
@@ -128,8 +138,9 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
             )}
             {pedidos.map((p) => {
               const atrasado = p.prazo && p.prazo < hoje && STATUS_ABERTOS.includes(p.status);
+              const parado = p.status === "aguardando_aprovacao" && Date.now() - Date.parse(p.criado_em) > 24 * 3600000;
               return (
-                <tr key={p.id}>
+                <tr key={p.id} className={parado ? "linha-parada" : undefined}>
                   <td>
                     <Link className="linha" href={`/pedidos/${p.id}`}>
                       {p.protocolo}
@@ -141,7 +152,14 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
                   </td>
                   <td>{p.origem === "automatico" ? <span className="mudo">Automático</span> : p.solicitantes?.nome}</td>
                   <td>
-                    <span className={`etiqueta ${STATUS[p.status].cor}`}>{STATUS[p.status].rotulo}</span>
+                    <span className={`etiqueta ${p.pago_em ? "verde" : STATUS[p.status].cor}`}>{p.pago_em ? "Pago" : STATUS[p.status].rotulo}</span>
+                    {p.status === "aguardando_aprovacao" && (
+                      <div className="pequeno mudo" style={{ marginTop: 4 }}>
+                        {p.gestor_colab_id ? nomeGestor.get(p.gestor_colab_id) ?? "gestor" : "gestor"}
+                        {parado && <> · <strong style={{ color: "var(--perigo)" }}>parado há mais de 24 h</strong></>}
+                        {parado && p.gestor_colab_id && <div style={{ marginTop: 4 }}><BotaoWhats gestorColabId={p.gestor_colab_id} rotulo="Cobrar gestor" /></div>}
+                      </div>
+                    )}
                   </td>
                   <td>
                     {p.status === "aberto" ? <FormResposta id={p.id} prazo={p.prazo} compacto /> : p.responsavel?.nome ?? <span className="mudo">—</span>}

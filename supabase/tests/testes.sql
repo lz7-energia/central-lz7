@@ -51,42 +51,77 @@ begin
   raise notice 'OK painel';
 end $$;
 
--- 2) Portal: criar pedido sem aprovação e com aprovação (como service_role)
--- A aprovação vem desligada no catálogo; liga num tipo só para testar o fluxo.
-update public.tipos_pedido set exige_aprovacao = true where nome = 'Compra ou contratação de serviço';
+-- 2) Portal: criar pedido sem validação e com validação do gestor (coordenador do setor na folha)
+insert into public.plat_docs (colecao, id, data) values
+  ('colab', 'c-gestor', '{"nome":"Flávia Gestora","setor":"Engenharia","unidade":"WB","contrato":"CLT","telCorp":"43999990000"}'),
+  ('colab', 'c-1', '{"nome":"Victor Colaborador","setor":"Engenharia","unidade":"WB","contrato":"Cooperado","pixChave":"victor@pix.com","admissao":"2000-01-01","centroCusto":"COMERCIAL WB"}'),
+  ('setores', 's-eng', '{"nome":"Engenharia","coordenadorId":"c-gestor"}');
+do $$ begin
+  if (select count(*) from public.solicitantes where colab_id in ('c-gestor', 'c-1') and ativo) <> 2 then raise exception 'solicitantes da folha'; end if;
+  if public.colab_gestor('c-1') <> 'c-gestor' then raise exception 'gestor do setor'; end if;
+end $$;
 set role service_role;
 select public.criar_pedido((select id from public.tipos_pedido where nome='Emissão de nota fiscal'),
-                           (select id from public.solicitantes limit 1),
-                           '{"codigo_projeto":"SP000002ABC"}') as sem_aprovacao \gset
-select public.criar_pedido((select id from public.tipos_pedido where nome='Compra ou contratação de serviço'),
-                           (select id from public.solicitantes limit 1),
-                           '{"descricao":"Notebook para o comercial","valor_estimado":"4500"}') as com_aprovacao \gset
+                           (select id from public.solicitantes where colab_id = 'c-1'),
+                           '{"tipo_nota":"NF-e de produto","card":"WB260500COL"}') as sem_aprovacao \gset
+select public.criar_pedido((select id from public.tipos_pedido where nome='Compras'),
+                           (select id from public.solicitantes where colab_id = 'c-1'),
+                           '{"produto":"Mouse","urgencia":"Dá pra esperar","link":"https://loja/mouse"}') as com_aprovacao \gset
 reset role;
 
 do $$
 begin
   begin
-    perform public.criar_pedido((select id from public.tipos_pedido where nome='Reembolso de despesa'),
-                                (select id from public.solicitantes limit 1), '{"valor":"1"}');
+    perform public.criar_pedido((select id from public.tipos_pedido where nome like 'Reembolso de Despesas%'),
+                                (select id from public.solicitantes where colab_id = 'c-1'), '{"valor":"1"}');
     raise exception 'deveria exigir campo obrigatório';
   exception when sqlstate '22023' then raise notice 'OK campo obrigatório';
+  end;
+  -- reembolso: só cooperado
+  begin
+    perform public.criar_pedido((select id from public.tipos_pedido where nome like 'Reembolso de Despesas%'),
+                                (select id from public.solicitantes where colab_id = 'c-gestor'),
+                                '{"valor":"10","pix":"x","descricao":"táxi","comprovante":"a/b.pdf"}');
+    raise exception 'reembolso aceitou quem não é cooperado';
+  exception when sqlstate '22023' then raise notice 'OK reembolso só cooperado';
+  end;
+  -- adiantamento: só novato
+  begin
+    perform public.criar_pedido((select id from public.tipos_pedido where nome = 'Adiantamento COOPERADOS'),
+                                (select id from public.solicitantes where colab_id = 'c-gestor'),
+                                '{"para_colab_id":"c-1","valor":"350","pix":"x"}');
+    raise exception 'adiantamento aceitou quem não é novato';
+  exception when sqlstate '22023' then raise notice 'OK adiantamento só novato';
   end;
 end $$;
 
 select :'sem_aprovacao'::jsonb->>'status' as s1, :'com_aprovacao'::jsonb->>'status' as s2;
+do $$ begin
+  if (select gestor_colab_id from public.pedidos order by id desc limit 1) <> 'c-gestor' then raise exception 'gestor no pedido'; end if;
+end $$;
 
 -- 3) Consulta com token certo e errado
 select public.consultar_pedido(:'sem_aprovacao'::jsonb->>'protocolo', :'sem_aprovacao'::jsonb->>'token_consulta') is not null as consulta_ok;
 select public.consultar_pedido(:'sem_aprovacao'::jsonb->>'protocolo', 'token-errado') is null as consulta_negada;
 
--- 4) Aprovação pelo link
-select public.decidir_aprovacao(:'com_aprovacao'::jsonb->'aprovacao'->>'token', 'aprovado', 'ok') ->> 'status' as apos_aprovar;
-do $$ begin
+-- 4) Validação pelo link pessoal do gestor (sem login) e "Meus pedidos"
+insert into public.portal_links (colab_id, token) values ('c-gestor', repeat('g', 48)), ('c-1', repeat('v', 48));
+do $$ declare v jsonb; begin
+  v := public.portal_meus(repeat('g', 48));
+  if not (v->>'eh_gestor')::boolean or jsonb_array_length(v->'validar') <> 1 then raise exception 'gestor não vê o pedido para validar: %', v; end if;
+  if jsonb_array_length(public.portal_meus(repeat('v', 48))->'meus') <> 2 then raise exception 'meus pedidos'; end if;
+  if jsonb_array_length(public.portal_meus(repeat('v', 48))->'validar') <> 0 then raise exception 'quem não é gestor vê pedidos para validar'; end if;
+  if public.portal_meus('curto') is not null then raise exception 'token curto aceito'; end if;
   begin
-    perform public.decidir_aprovacao((select 'x'), 'aprovado');
-    raise exception 'token falso aceito';
-  exception when sqlstate '22023' then raise notice 'OK token falso recusado';
-  end;
+    perform public.portal_validar(repeat('v', 48), (v->'validar'->0->>'id')::bigint, 'validar');
+    raise exception 'outra pessoa validou';
+  exception when sqlstate '22023' then null; end;
+  perform public.portal_validar(repeat('g', 48), (v->'validar'->0->>'id')::bigint, 'validar');
+  if (select status from public.pedidos where id = (v->'validar'->0->>'id')::bigint) <> 'aberto' then raise exception 'validação não abriu o pedido'; end if;
+  begin
+    perform public.portal_validar(repeat('g', 48), (v->'validar'->0->>'id')::bigint, 'validar');
+    raise exception 'validou duas vezes';
+  exception when sqlstate '22023' then raise notice 'OK validação do gestor'; end;
 end $$;
 
 -- 5) RLS: anon não vê nada nem chama funções; equipe vê; não-equipe logado não vê
@@ -371,9 +406,9 @@ do $$ declare d jsonb; begin
 end $$;
 set role authenticated;
 select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false); -- diretoria
-do $$ begin if (select count(*) from public.plat_docs) <> 1 then raise exception 'diretoria não vê a folha'; end if; end $$;
+do $$ begin if (select count(*) from public.plat_docs where colecao = 'folhas') <> 1 then raise exception 'diretoria não vê a folha'; end if; end $$;
 select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
-do $$ begin if (select count(*) from public.plat_docs) <> 1 then raise exception 'equipe não vê a folha'; end if; end $$;
+do $$ begin if (select count(*) from public.plat_docs where colecao = 'folhas') <> 1 then raise exception 'equipe não vê a folha'; end if; end $$;
 reset role;
 delete from public.plat_docs;
 do $$ begin raise notice 'OK colaboradores'; end $$;
@@ -1095,3 +1130,73 @@ end $$;
 reset role;
 delete from public.cobranca_peticoes; delete from public.titulos_receber where flow_id like 'PT%';
 do $$ begin raise notice 'OK petição de cobrança'; end $$;
+
+-- 40) Pacote de pedidos: valores, pago, adiantamento → desconto na folha, conta de colaboradores (parcelas e trava), checklist, frota
+insert into public.plat_docs (colecao, id, data) values
+  ('colab', 'c-gestor', '{"nome":"Flávia Gestora","setor":"Engenharia","unidade":"WB","contrato":"CLT"}'),
+  ('colab', 'c-1', '{"nome":"Victor Colaborador","setor":"Engenharia","unidade":"WB","contrato":"Cooperado","admissao":"2000-01-01"}'),
+  ('setores', 's-eng', '{"nome":"Engenharia","coordenadorId":"c-gestor"}')
+on conflict (colecao, id) do update set data = excluded.data;
+insert into public.plat_docs (colecao, id, data) values
+  ('colab', 'c-novo', jsonb_build_object('nome', 'Novato Cooperado', 'setor', 'Engenharia', 'unidade', 'WB', 'contrato', 'Cooperado',
+                                         'admissao', to_char(current_date - 10, 'YYYY-MM-DD'), 'pixChave', 'novo@pix', 'centroCusto', 'OBRAS'));
+insert into public.frota_veiculos (placa, modelo) values ('ABC1D23', 'Strada');
+set role service_role;
+select public.criar_pedido((select id from public.tipos_pedido where nome = 'Adiantamento COOPERADOS'),
+                           (select id from public.solicitantes where colab_id = 'c-gestor'),
+                           '{"para_colab_id":"c-novo","valor":"350","pix":"novo@pix"}') as adiant \gset
+select public.criar_pedido((select id from public.tipos_pedido where nome = 'Solicitação de Pagamento'),
+                           (select id from public.solicitantes where colab_id = 'c-1'),
+                           '{"valor":"100,50","beneficiado":"Posto Central","pix":"x","projeto":"WB1","descricao":"combustível"}', current_date) as pag1 \gset
+select public.criar_pedido((select id from public.tipos_pedido where nome = 'Solicitação de Pagamento'),
+                           (select id from public.solicitantes where colab_id = 'c-gestor'),
+                           '{"valor":"100.50","beneficiado":"posto central","pix":"x","projeto":"WB1","descricao":"de novo"}') as pag2 \gset
+select public.criar_pedido((select id from public.tipos_pedido where nome = 'Iniciação'),
+                           (select id from public.solicitantes where colab_id = 'c-gestor'),
+                           '{"nome_novo":"Fulano","itens":["Notebook","Chip"],"inicio":"2030-01-07"}') as inic \gset
+select public.criar_pedido((select id from public.tipos_pedido where nome = 'Manutenção de veículo ou equipamento'),
+                           (select id from public.solicitantes where colab_id = 'c-1'),
+                           '{"placa":"abc-1d23","motivo":"Revisão geral"}') as manut \gset
+reset role;
+do $$ declare v_comp text := to_char(date_trunc('month', current_date) + interval '1 month', 'YYYY-MM'); v jsonb; v_conta uuid; begin
+  if (select count(*) from public.frota_manutencoes m join public.frota_veiculos f on f.id = m.veiculo_id where f.placa = 'ABC1D23' and m.tipo = 'Revisão') <> 1
+    then raise exception 'manutenção não caiu na frota'; end if;
+  if (select valor from public.pedidos where protocolo = (select max(protocolo) from public.pedidos p join public.tipos_pedido t on t.id = p.tipo_id where t.regra = 'adiantamento')) <> 350
+    then raise exception 'valor do adiantamento'; end if;
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+  set local role authenticated;
+  if (select count(*) from public.pedidos_valores where duplicado) <> 2 then raise exception 'duplicado não apareceu'; end if;
+  if (select centro_custo from public.pedidos_valores where tipo = 'Adiantamento COOPERADOS') <> 'OBRAS' then raise exception 'centro de custo da pessoa'; end if;
+  -- checklist da iniciação
+  v := public.pedido_checklist_marcar((select p.id from public.pedidos p join public.tipos_pedido t on t.id = p.tipo_id where t.regra = 'iniciacao'), 'Chip', true);
+  if jsonb_array_length(v) <> 2 or (select e->>'feito_por' from jsonb_array_elements(v) e where e->>'item' = 'Chip') <> 'Ana' then raise exception 'checklist: %', v; end if;
+  -- adiantamento pago → desconto na folha do mês seguinte
+  perform public.pedido_marcar_pago((select p.id from public.pedidos p join public.tipos_pedido t on t.id = p.tipo_id where t.regra = 'adiantamento'), true);
+  select data into v from public.plat_docs where colecao = 'folhas' and id = v_comp;
+  if v #> '{linhas,c-novo,extras}' is null or (v #>> '{linhas,c-novo,extras,0,valor}')::numeric <> 350
+     or v #>> '{linhas,c-novo,extras,0,origem}' <> 'Conta de colaboradores' then raise exception 'desconto não foi para a folha: %', v; end if;
+  -- conta manual em 3 parcelas, edição e outros lançamentos da linha preservados
+  update public.plat_docs set data = jsonb_set(data, '{linhas,c-novo,extras}', (data #> '{linhas,c-novo,extras}') || '[{"tipo":"C","desc":"bônus","valor":50}]')
+  where colecao = 'folhas' and id = v_comp;
+  v_conta := public.conta_colab_salvar(null, 'c-novo', 100, 'Multa de trânsito', 3, v_comp);
+  if (select array_agg(valor order by numero) from public.conta_colab_parcelas where conta_id = v_conta) <> array[33.33, 33.33, 33.34]::numeric[]
+    then raise exception 'parcelas'; end if;
+  select data into v from public.plat_docs where colecao = 'folhas' and id = v_comp;
+  if jsonb_array_length(v #> '{linhas,c-novo,extras}') <> 3 then raise exception 'linha da folha: %', v #> '{linhas,c-novo,extras}'; end if;
+  perform public.conta_colab_salvar(v_conta, 'c-novo', 90, 'Multa de trânsito', 1, v_comp);
+  if (select count(*) from public.plat_docs where colecao = 'folhas' and id > v_comp and data #> '{linhas,c-novo,extras}' <> '[]'::jsonb) <> 0
+    then raise exception 'parcelas antigas ficaram nas folhas seguintes'; end if;
+  -- folha fechada: trava
+  update public.plat_docs set data = data || '{"status":"fechada"}' where colecao = 'folhas' and id = v_comp;
+  begin perform public.conta_colab_cancelar(v_conta); raise exception 'cancelou depois da folha fechada';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.pedido_marcar_pago((select p.id from public.pedidos p join public.tipos_pedido t on t.id = p.tipo_id where t.regra = 'adiantamento'), false);
+    raise exception 'desmarcou adiantamento já descontado';
+  exception when sqlstate '22023' then null; end;
+  -- diretoria não grava
+  perform set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+  begin perform public.conta_colab_salvar(null, 'c-novo', 10, 'x', 1, '2031-01'); raise exception 'diretoria gravou conta';
+  exception when insufficient_privilege then null; end;
+  reset role;
+  raise notice 'OK pacote de pedidos';
+end $$;

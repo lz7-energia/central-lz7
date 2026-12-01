@@ -5,6 +5,7 @@ import { sincronizar } from "@/lib/planner/sync";
 import { refletirTodasAsObras } from "@/lib/obras-planner";
 import { refletirNotasAEmitir } from "@/lib/notas-planner";
 import { refletirSaude } from "@/lib/saude-planner";
+import { refletirPedidos } from "@/lib/pedidos-planner";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -19,6 +20,8 @@ export async function POST(req: NextRequest) {
   await refletirNotasAEmitir().catch(() => {});
   // sincronização com 2 falhas seguidas: aviso no planner do administrador (só na Central, não vai ao ClickUp)
   await refletirSaude().catch(() => {});
+  // pedidos do portal em aberto: tarefa no planner de quem atende o setor, na data prevista
+  await refletirPedidos().catch(() => {});
   const sb = supabaseServico();
   const { data } = await sb.from("planner_sync_state").select("user_id, perfis(email, ativo)").eq("data->>enabled", "true");
   const resultados: Record<string, string> = {};

@@ -5,7 +5,7 @@ import { perfilAtual, supabaseUsuario } from "@/lib/supabase/server";
 import type { Campo, TipoCampo } from "@/lib/tipos";
 
 export type Resultado = { ok?: string; erro?: string };
-const TIPOS: TipoCampo[] = ["texto", "texto_longo", "numero", "data", "lista", "arquivo"];
+const TIPOS: TipoCampo[] = ["texto", "texto_longo", "numero", "data", "lista", "arquivo", "multipla", "sugestao", "pix", "colaborador", "placa", "hospedes", "aviso"];
 
 const slug = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "campo";
 
@@ -28,8 +28,16 @@ export async function salvarTipo(_: Resultado, f: FormData): Promise<Resultado> 
     let chave = c.chave && /^[a-z0-9_]+$/.test(c.chave) ? c.chave : slug(rotulo);
     for (let i = 2; usadas.has(chave); i++) chave = `${slug(rotulo)}_${i}`;
     usadas.add(chave);
-    const campo: Campo = { chave, rotulo, tipo, obrigatorio: !!c.obrigatorio };
-    if (tipo === "lista") {
+    const campo: Campo = { chave, rotulo, tipo, obrigatorio: tipo === "aviso" ? false : !!c.obrigatorio };
+    // configurações dos campos especiais continuam como estavam
+    if (c.outro) campo.outro = true;
+    if (c.fonte === "beneficiado" || c.fonte === "projeto") campo.fonte = c.fonte;
+    if (c.cadastro) campo.cadastro = true;
+    if (c.de && /^[a-z0-9_]+$/.test(c.de)) campo.de = c.de;
+    if (c.filtro === "cooperado") campo.filtro = "cooperado";
+    if (c.padrao) campo.padrao = String(c.padrao).slice(0, 40);
+    if (tipo === "sugestao" && !campo.fonte) campo.fonte = "beneficiado";
+    if (tipo === "lista" || tipo === "multipla") {
       campo.opcoes = (c.opcoes ?? []).map((o) => String(o).trim()).filter(Boolean).slice(0, 50);
       if (!campo.opcoes.length) return { erro: `A pergunta "${rotulo}" é uma lista: escreva as opções.` };
     }
@@ -60,4 +68,19 @@ export async function restaurarTipo(id: number): Promise<Resultado> {
   if (error) return { erro: "Não foi possível restaurar." };
   revalidatePath("/pedidos/tipos");
   return { ok: "Tipo de volta ao portal." };
+}
+
+/** Quem recebe no planner as tarefas dos pedidos do setor: pessoas escolhidas ou a equipe toda. */
+export async function salvarPlannerSetor(_: Resultado, f: FormData): Promise<Resultado> {
+  if (!(await perfilAtual())) return { erro: "Sessão expirada. Entre de novo." };
+  const setor = String(f.get("setor_id") || "");
+  const todos = f.get("todos") === "on";
+  const pessoas = f.getAll("pessoa").map(String).filter((x) => /^[0-9a-f-]{36}$/.test(x));
+  const sb = await supabaseUsuario();
+  const { error } = await sb.from("setores").update({ planner_todos: todos, planner_pessoas: todos ? [] : pessoas }).eq("id", setor);
+  if (error) return { erro: "Não foi possível salvar." };
+  const { refletirPedidosDepois } = await import("@/lib/pedidos-planner");
+  refletirPedidosDepois();
+  revalidatePath("/pedidos/tipos");
+  return { ok: "Salvo." };
 }
