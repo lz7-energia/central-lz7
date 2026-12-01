@@ -128,6 +128,44 @@ export function Dfc({ lancamentos, de, ate, saldos, antes, validacoes = [] }: {
   }, [filtrados]);
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
 
+  // Voltar ao DFC na mesma linha (31/11 → 01/12/2026): período, filtros, grupos abertos e rolagem guardados nesta aba do navegador.
+  const CHAVE = "dfc-estado";
+  const restaurado = useRef(false);
+  const [mostrarTopo, setMostrarTopo] = useState(false);
+  useEffect(() => {
+    let salvo: { de?: string; ate?: string; f?: typeof TEXTO0; m?: Multi; abertos?: string[]; y?: number } | null = null;
+    try { salvo = JSON.parse(sessionStorage.getItem(CHAVE) || "null"); } catch { salvo = null; }
+    // Entrou pelo menu (sem período no endereço) e já tinha um período aberto: volta para ele.
+    if (salvo?.de && salvo?.ate && !window.location.search && (salvo.de !== de || salvo.ate !== ate)) {
+      window.location.replace(`/dfc?de=${salvo.de}&ate=${salvo.ate}`);
+      return;
+    }
+    if (salvo && salvo.de === de && salvo.ate === ate) {
+      if (salvo.f) setF({ ...TEXTO0, ...salvo.f });
+      if (salvo.m) setM({ ...MULTI0, ...salvo.m });
+      if (salvo.abertos) setAbertos(new Set(salvo.abertos));
+      const y = salvo.y ?? 0;
+      if (y > 0) {
+        requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y)));
+        setTimeout(() => { if (Math.abs(window.scrollY - y) > 40) window.scrollTo(0, y); }, 350);
+      }
+    }
+    restaurado.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [de, ate]);
+  useEffect(() => {
+    if (!restaurado.current) return;
+    const guardar = () => {
+      try { sessionStorage.setItem(CHAVE, JSON.stringify({ de, ate, f, m, abertos: [...abertos], y: Math.round(window.scrollY) })); } catch { /* sem armazenamento */ }
+    };
+    guardar();
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const rolou = () => { setMostrarTopo(window.scrollY > 600); if (t) clearTimeout(t); t = setTimeout(guardar, 150); };
+    window.addEventListener("scroll", rolou, { passive: true });
+    window.addEventListener("pagehide", guardar);
+    return () => { window.removeEventListener("scroll", rolou); window.removeEventListener("pagehide", guardar); if (t) clearTimeout(t); };
+  }, [de, ate, f, m, abertos]);
+
   const exportar = () => {
     const cab = ["Data da baixa", "Entrada/Saída", "Valor", "Fornecedor/Cliente", "Razão social", "Descrição", "Natureza", "Grupo", "Centro de custo", "OS", "Código do projeto", "Banco", "Título", "Parcela", "Parte", "Valor do título", "Valor pago do título", "Competência"];
     const esc = (v: unknown) => { const s = v == null ? "" : String(v); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -246,7 +284,7 @@ export function Dfc({ lancamentos, de, ate, saldos, antes, validacoes = [] }: {
         </table></div>
       </section>
 
-      <div className="tabela-caixa">
+      <div className="tabela-caixa dfc-lancamentos">
         <table>
           <thead>
             <tr><th>Baixa</th><th style={{ textAlign: "right" }}>Valor</th><th>Fornecedor / cliente</th><th>Descrição</th><th>Natureza</th><th>Centro de custo</th><th>OS / projeto</th><th>Banco</th></tr>
@@ -273,6 +311,9 @@ export function Dfc({ lancamentos, de, ate, saldos, antes, validacoes = [] }: {
         </table>
       </div>
       </>}
+      {mostrarTopo && (
+        <button type="button" className="voltar-topo" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label="Voltar ao topo">↑ Topo</button>
+      )}
     </>
   );
 }

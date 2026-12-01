@@ -105,7 +105,30 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   lista de opções, anexo). Chave da pergunta antiga é mantida. Excluir (`excluir_tipo_pedido`): sem pedidos apaga; com pedidos só sai do portal ("Voltar ao portal").
 - **Concluir e link de acompanhamento** (página do pedido): "Marcar como feito e pronto" conclui e manda e-mail com link ao solicitante;
   "Gerar link" cria um link extra (`pedido_links`, `gerar_link_consulta`) para copiar/WhatsApp/e-mail. O link do e-mail de confirmação continua valendo.
-
+- **Pacote de pedidos** (01/12/2026, migração `20261201000043_pedidos_pacote.sql`; catálogo no doc `claude/central-lz7-tipos-pedido.md` do projeto ADM):
+  - **Solicitantes = colaboradores da folha** (`solicitantes.colab_id`, gatilho `plat_docs_solicitantes`; desligado some da lista). Lista antiga sem colab fica inativa.
+  - **Catálogo** vem da migração (o seed não cria mais tipos). Colunas novas em `tipos_pedido`: `regra` (pagamento, reembolso, adiantamento,
+    iniciacao, hotel, manutencao), `so_cooperado`, `tem_valor`, `categoria` (planner), `descricao`. Campos novos: multipla, sugestao (beneficiado/projeto,
+    `/api/portal/sugestoes`), pix (com `cadastro`: o navegador só vê os 4 últimos caracteres; o servidor completa por `portal_colab`), colaborador,
+    placa (Frota), hospedes (CPF de colaborador vem do cadastro), aviso; lista com `outro`.
+  - **Data prevista** (`lib/pedidos-regras.ts`, vira o `prazo`): pagamento até 14h = hoje, depois = próximo dia útil (aviso no formulário);
+    reembolso = 5º dia útil do mês seguinte; adiantamento = 3 dias úteis; iniciação = data de início; hotel = antes da entrada.
+  - **Regras no banco** (`criar_pedido`, 4º parâmetro `p_prazo`): reembolso/adiantamento só cooperado (contrato da folha); adiantamento só novato
+    (até 90 dias da admissão) e um por pessoa; manutenção com placa cadastrada cria `frota_manutencoes`.
+  - **Validação do gestor** (Compras e Contratação de serviço, `exige_aprovacao`): gestor = coordenador do setor na folha (`colab_gestor`); sem
+    coordenador o portal recusa; pedido do próprio coordenador segue direto. **Link pessoal sem login** `/meus/<token>` (`portal_links`, `portal_meus`,
+    `portal_validar`): Meus pedidos + Para validar. A equipe copia/manda por WhatsApp/troca em `/pedidos/links`; >24 h parado fica destacado na fila
+    com "Cobrar gestor". O link do portal nunca é devolvido no envio do formulário (qualquer um escolhe qualquer nome).
+  - **Planner** (`lib/pedidos-planner.ts`, ids `ped-<id>`): tarefa na data prevista para `setores.planner_pessoas` (Financeiro e Fiscal: Stephany e
+    Victor) ou toda a equipe (`planner_todos`, ADM); configurável em `/pedidos/tipos`. Refeito nas ações e pelo agendador (15 min).
+  - **Valores a pagar** (`/pedidos/valores`, view `pedidos_valores`): A pagar → Pago (`pedido_marcar_pago`, sem comprovante), por quem pediu / quem
+    recebeu / centro de custo (do cadastro da folha) com %, aviso de possível duplicado (mesmo valor + beneficiado + dia). Página do pedido: botão
+    "Avisar o solicitante por WhatsApp" (mensagem com o link Meus pedidos) e checklist da Iniciação (`pedido_checklist_marcar`).
+  - **Conta de colaboradores** (`/conta-colaboradores`, `conta_colab` + `conta_colab_parcelas`): desconto (valor, pessoa, motivo, até 12×) na folha
+    da competência escolhida (padrão: mês seguinte) como lançamento "Desconto" com `origem = "Conta de colaboradores"` (`conta_colab_refletir`
+    reescreve só esses; o resto da linha fica) e aparece no recibo; folha fechada trava editar/cancelar. Adiantamento pago cria o desconto sozinho.
+    Só equipe e admin gravam (`fin_pode_editar`).
+  - Correção junto: `frota_km()` recusava gravar manutenção (olhava `colab_id`, que só existe no abastecimento).
 ### Recebíveis e inadimplência (Financeiro)
 
 - Títulos do Contas a Receber do Flow: vencidos, a vencer e recebidos; nome e apelido vêm do cadastro `/clientes/` (pelo `idCliente`).
@@ -198,6 +221,8 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
 - Tela: período (este mês / mês passado / este ano / datas), saldo inicial por banco (avisa conciliação atrasada), "Por natureza"
   (grupo → natureza, clique filtra), filtros por valor, fornecedor/cliente, descrição, centro de custo, grupo, natureza, OS, código do
   projeto e banco; planilha CSV. Base para o DRE futuro.
+- **Voltar na mesma linha** (01/12/2026): período, filtros, grupos abertos e rolagem guardados na aba (`sessionStorage` `dfc-estado`); entrar
+  pelo menu volta ao último período. Cabeçalho da tabela fixo e botão "↑ Topo".
 - Filtros com vários valores (23/11/2026): centro de custo, grupo, natureza e banco em lista com caixas de marcar (`MultiSelecao`, com busca);
   fornecedor, descrição, OS e código do projeto aceitam vários termos separados por vírgula. Botão **Números / Gráficos** (lembrado no
   navegador): `dfc/Graficos.tsx`, SVG próprio seguindo o skill de dataviz — entradas × saídas por dia (até 62 dias) ou mês (azul `#2a78d6`

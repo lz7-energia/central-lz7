@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { perfilAtual, supabaseUsuario } from "@/lib/supabase/server";
 import { STATUS, STATUS_EQUIPE, type StatusPedido } from "@/lib/tipos";
 import { enviarEmail, esc, urlSite } from "@/lib/email";
+import { refletirPedidosDepois } from "@/lib/pedidos-planner";
+import { linkWhats } from "@/lib/pedidos-regras";
 
 export type Estado = { erro?: string; ok?: string; texto?: string };
 
@@ -56,6 +58,7 @@ export async function atualizarPedido(_: Estado, form: FormData): Promise<Estado
       `<p>Seu pedido mudou para <strong>${esc(STATUS[status].rotulo)}</strong>.</p>${motivo ? `<p>${esc(motivo)}</p>` : ""}`,
     );
   }
+  refletirPedidosDepois();
   revalidatePath(`/pedidos/${id}`);
   return { ok: "Salvo." };
 }
@@ -113,6 +116,7 @@ export async function responderPedido(_: Estado, form: FormData): Promise<Estado
       ? `<p>Seu pedido foi <strong>aceito</strong> por ${esc(perfil.nome)} e está em andamento.</p><p><strong>Previsão de conclusão:</strong> ${previsao.split("-").reverse().join("/")}</p>${motivo ? `<p>${esc(motivo)}</p>` : ""}`
       : `<p>Seu pedido foi <strong>recusado</strong>.</p><p><strong>Motivo:</strong> ${esc(motivo)}</p>`,
   );
+  refletirPedidosDepois();
   revalidatePath(`/pedidos/${id}`);
   revalidatePath("/pedidos");
   return { ok: decisao === "aceitar" ? `Aceito, com previsão para ${previsao.split("-").reverse().join("/")}.` : "Pedido recusado e solicitante avisado." };
@@ -158,6 +162,7 @@ export async function concluirPedido(_: ResultadoLink, form: FormData): Promise<
        ${msg ? `<p>${esc(msg)}</p>` : ""}<p><a href="${link}">Ver o acompanhamento do pedido</a></p>`);
     enviado = true;
   }
+  refletirPedidosDepois();
   revalidatePath(`/pedidos/${id}`);
   revalidatePath("/pedidos");
   return { ok: enviado ? "Pedido concluído e link enviado por e-mail." : "Pedido concluído.", link: link ?? undefined, email: p.solicitantes?.email, enviado };
@@ -179,4 +184,66 @@ export async function linkAcompanhamento(id: number, enviar: boolean): Promise<R
     return { ok: `Link enviado para ${p.solicitantes.email}.`, link, email: p.solicitantes.email, enviado: true };
   }
   return { link, email: p.solicitantes?.email };
+}
+
+/** A pagar → Pago (e desfazer). Adiantamento pago lança o desconto na folha do mês seguinte. */
+export async function marcarPago(id: number, pago: boolean): Promise<Estado> {
+  if (!(await perfilAtual())) return { erro: "Sessão expirada. Entre de novo." };
+  const sb = await supabaseUsuario();
+  const { error } = await sb.rpc("pedido_marcar_pago", { p_id: id, p_pago: pago });
+  if (error) return { erro: error.code === "22023" ? error.message : error.code === "42501" ? "Sem permissão (só equipe e administrador)." : "Não foi possível salvar." };
+  refletirPedidosDepois();
+  revalidatePath(`/pedidos/${id}`);
+  revalidatePath("/pedidos/valores");
+  return { ok: pago ? "Marcado como pago." : "Pagamento desmarcado." };
+}
+
+export async function marcarItem(id: number, item: string, feito: boolean): Promise<Estado> {
+  if (!(await perfilAtual())) return { erro: "Sessão expirada. Entre de novo." };
+  const sb = await supabaseUsuario();
+  const { error } = await sb.rpc("pedido_checklist_marcar", { p_id: id, p_item: item, p_feito: feito });
+  if (error) return { erro: "Não foi possível salvar." };
+  revalidatePath(`/pedidos/${id}`);
+  return { ok: "Salvo." };
+}
+
+/** Link pessoal ("Meus pedidos" / validação do gestor) de um colaborador, criado se ainda não existe. */
+export async function linkPessoal(colabId: string, trocar = false): Promise<string | null> {
+  if (!(await perfilAtual())) return null;
+  const sb = await supabaseUsuario();
+  const { data, error } = await sb.rpc("portal_link_de", { p_colab_id: colabId, p_trocar: trocar });
+  if (error || !data) return null;
+  return `${urlSite()}/meus/${data}`;
+}
+
+/** Mensagem pronta para o WhatsApp do solicitante, com o status e o link "Meus pedidos". */
+export async function whatsSolicitante(id: number): Promise<{ url?: string; erro?: string }> {
+  if (!(await perfilAtual())) return { erro: "Sessão expirada. Entre de novo." };
+  const sb = await supabaseUsuario();
+  const { data } = await sb.from("pedidos").select("protocolo, status, prazo, pago_em, tipos_pedido(nome), solicitantes(nome, telefone, colab_id)").eq("id", id).single();
+  const p = data as unknown as { protocolo: string; status: StatusPedido; prazo: string | null; pago_em: string | null;
+    tipos_pedido: { nome: string }; solicitantes: { nome: string; telefone: string | null; colab_id: string | null } | null } | null;
+  if (!p?.solicitantes) return { erro: "Pedido sem solicitante." };
+  const link = p.solicitantes.colab_id ? await linkPessoal(p.solicitantes.colab_id) : null;
+  const { data: ev } = await sb.from("pedido_eventos").select("texto").eq("pedido_id", id).eq("visivel_solicitante", true)
+    .in("tipo", ["comentario", "aprovacao"]).not("texto", "is", null).order("criado_em", { ascending: false }).limit(1);
+  const situacao = p.pago_em ? "foi *pago*" : `está *${STATUS[p.status].rotulo.toLowerCase()}*`;
+  const prev = p.prazo && !p.pago_em && !["concluido", "recusado", "cancelado"].includes(p.status) ? ` Previsão: ${p.prazo.split("-").reverse().join("/")}.` : "";
+  const motivo = p.status === "recusado" && ev?.[0]?.texto ? `\nMotivo: ${ev[0].texto}` : "";
+  const texto = `Olá, ${p.solicitantes.nome.split(" ")[0]}! Seu pedido ${p.tipos_pedido.nome} (${p.protocolo}) ${situacao}.${prev}${motivo}` +
+    (link ? `\n\nAcompanhe todos os seus pedidos por aqui: ${link}` : "");
+  return { url: linkWhats(p.solicitantes.telefone, texto) };
+}
+
+/** Cobrança do gestor por WhatsApp, com o link pessoal dele (pedidos para validar). */
+export async function whatsGestor(gestorColabId: string): Promise<{ url?: string; erro?: string }> {
+  if (!(await perfilAtual())) return { erro: "Sessão expirada. Entre de novo." };
+  const sb = await supabaseUsuario();
+  const { data: g } = await sb.from("solicitantes").select("nome, telefone").eq("colab_id", gestorColabId).maybeSingle();
+  const link = await linkPessoal(gestorColabId);
+  if (!g || !link) return { erro: "Gestor não encontrado no cadastro." };
+  const { count } = await sb.from("pedidos").select("id", { count: "exact", head: true }).eq("gestor_colab_id", gestorColabId).eq("status", "aguardando_aprovacao");
+  const texto = `Olá, ${g.nome.split(" ")[0]}! Tem ${count ?? 0} ${count === 1 ? "pedido" : "pedidos"} do seu setor esperando a sua validação na Central LZ7. ` +
+    `É só abrir este link (é só seu, não precisa de senha):\n${link}`;
+  return { url: linkWhats(g.telefone, texto) };
 }

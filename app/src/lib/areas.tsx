@@ -21,7 +21,9 @@ export const AREAS: Area[] = [
     nome: "Financeiro",
     descricao: "Boletos, recebimentos e caixa",
     modulos: [
-      { nome: "Pedidos do Financeiro", icone: "pedidos", descricao: "Pagamentos, reembolsos e cadastros", href: "/pedidos?setor=financeiro" },
+      { nome: "Pedidos do Financeiro", icone: "pedidos", descricao: "Pagamentos, reembolsos, adiantamentos e tarefas", href: "/pedidos?setor=financeiro" },
+      { nome: "Valores a pagar", icone: "caixa", descricao: "Pedidos com valor: a pagar, pagos e quanto para cada um", href: "/pedidos/valores" },
+      { nome: "Conta de colaboradores", icone: "equipe", descricao: "Descontos na folha do mês seguinte, com motivo no recibo", href: "/conta-colaboradores" },
       { nome: "Recebíveis e inadimplência", icone: "recebiveis", descricao: "Vencidos, previsões e motivos, do Flow", href: "/recebiveis" },
       { nome: "Fechamento de projetos", icone: "recebiveis", descricao: "Recebido, nota e indicador até fechar 100%", href: "/clientes" },
       { nome: "Financiamento e confirmação", icone: "financiamento", descricao: "Cards parados em Financiamento e Confirmação de pagamento", href: "/financiamento" },
@@ -34,7 +36,7 @@ export const AREAS: Area[] = [
     nome: "RH",
     descricao: "Recrutamento, colaboradores e folha",
     modulos: [
-      { nome: "Pedidos do RH", icone: "pedidos", descricao: "Vagas, substituições e declarações", href: "/pedidos?setor=rh" },
+      { nome: "Pedidos do RH", icone: "pedidos", descricao: "Declarações e documentos", href: "/pedidos?setor=rh" },
       { nome: "Vagas e candidatos", icone: "vagas", descricao: "Vagas abertas, currículos e funil de seleção", href: "/rh" },
       { nome: "Colaboradores e folha", icone: "equipe", descricao: "Cadastro, estoque, eventos, folha e recibos", href: "/colaboradores" },
       { nome: "Comissões", icone: "comissoes", descricao: "Apuração mensal, bandeiras, lançamentos e recibos de comissão", href: "/comissoes" },
@@ -46,7 +48,7 @@ export const AREAS: Area[] = [
     nome: "ADM",
     descricao: "Solicitações, documentos e apoio",
     modulos: [
-      { nome: "Pedidos do ADM", icone: "pedidos", descricao: "Compras, manutenção, equipamentos e documentos", href: "/pedidos?setor=adm" },
+      { nome: "Pedidos do ADM", icone: "pedidos", descricao: "Compras, serviços, manutenção, iniciação e hotel", href: "/pedidos?setor=adm" },
       { nome: "Documentos da empresa", icone: "documentos", descricao: "Por empresa e unidade, com validades e alertas", href: "/arquivos" },
       { nome: "Frota", icone: "carro", descricao: "Carros e motoristas, documentos, manutenção, multas e abastecimento", href: "/frota" },
       { nome: "Mural e manuais", icone: "mural", descricao: "Comunicados, procedimentos e contatos" },

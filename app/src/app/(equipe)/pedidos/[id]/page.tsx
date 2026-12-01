@@ -3,10 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseUsuario } from "@/lib/supabase/server";
 import { STATUS, type Campo, type StatusPedido } from "@/lib/tipos";
-import { dataHora, valorCampo } from "@/lib/formato";
+import { data as fmtData, dataHora, moeda, valorCampo } from "@/lib/formato";
 import { CartaoConcluir, FormAtendimento, FormComentario, FormResposta } from "./Formularios";
 import { TempoReal } from "../TempoReal";
 import { BotaoTarefa } from "@/components/BotaoTarefa";
+import { BotaoPago, BotaoWhats, Checklist } from "./Extras";
 
 export const metadata: Metadata = { title: "Pedido" };
 
@@ -17,12 +18,20 @@ type Pedido = {
   prazo: string | null;
   criado_em: string;
   origem: string;
-  dados: Record<string, string>;
+  dados: Record<string, unknown>;
+  gestor_colab_id: string | null;
+  valor: number | null;
+  beneficiado: string | null;
+  pago_em: string | null;
+  pago_por: string | null;
+  validado_em: string | null;
+  validado_por: string | null;
+  checklist: { item: string; feito_em: string | null; feito_por: string | null }[];
   vinculo: Record<string, string>;
   responsavel_id: string | null;
   setores: { nome: string };
-  tipos_pedido: { nome: string; campos: Campo[] };
-  solicitantes: { nome: string; email: string | null; gestor_email: string | null } | null;
+  tipos_pedido: { nome: string; campos: Campo[]; regra: string | null; tem_valor: boolean };
+  solicitantes: { nome: string; email: string | null; telefone: string | null; colab_id: string | null } | null;
 };
 
 type Evento = {
@@ -61,7 +70,7 @@ export default async function DetalhePedido({ params }: { params: Promise<{ id: 
     sb
       .from("pedidos")
       .select(
-        "id, protocolo, status, prazo, criado_em, origem, dados, vinculo, responsavel_id, setores(nome), tipos_pedido(nome, campos), solicitantes(nome, email, gestor_email)",
+        "id, protocolo, status, prazo, criado_em, origem, dados, vinculo, responsavel_id, gestor_colab_id, valor, beneficiado, pago_em, pago_por, validado_em, validado_por, checklist, setores(nome), tipos_pedido(nome, campos, regra, tem_valor), solicitantes(nome, email, telefone, colab_id)",
       )
       .eq("id", num)
       .maybeSingle(),
@@ -71,6 +80,11 @@ export default async function DetalhePedido({ params }: { params: Promise<{ id: 
   ]);
   if (!data) notFound();
   const p = data as unknown as Pedido;
+  const [{ data: gestor }, { data: dup }] = await Promise.all([
+    p.gestor_colab_id ? sb.from("solicitantes").select("nome").eq("colab_id", p.gestor_colab_id).maybeSingle() : Promise.resolve({ data: null }),
+    p.tipos_pedido.tem_valor ? sb.from("pedidos_valores").select("duplicado").eq("id", p.id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const horasEsperando = Math.floor((Date.now() - Date.parse(p.criado_em)) / 3600000);
 
   // Anexos: links temporários (10 minutos) gerados com a sessão de quem está vendo.
   const links: Record<string, string> = {};
@@ -78,7 +92,7 @@ export default async function DetalhePedido({ params }: { params: Promise<{ id: 
     p.tipos_pedido.campos
       .filter((c) => c.tipo === "arquivo" && p.dados[c.chave])
       .map(async (c) => {
-        const { data: s } = await sb.storage.from("anexos").createSignedUrl(p.dados[c.chave], 600);
+        const { data: s } = await sb.storage.from("anexos").createSignedUrl(String(p.dados[c.chave]), 600);
         if (s?.signedUrl) links[c.chave] = s.signedUrl;
       }),
   );
@@ -113,30 +127,46 @@ export default async function DetalhePedido({ params }: { params: Promise<{ id: 
           <div className="cartao">
             <h2>Dados do pedido</h2>
             <dl className="dados">
-              {p.tipos_pedido.campos.map((c) => (
+              {p.tipos_pedido.campos.filter((c) => c.tipo !== "aviso").map((c) => (
                 <div key={c.chave} style={{ display: "contents" }}>
                   <dt>{c.rotulo}</dt>
                   <dd>
                     {c.tipo === "arquivo" ? (
                       links[c.chave] ? (
                         <a href={links[c.chave]} target="_blank" rel="noopener noreferrer">
-                          Abrir anexo ({p.dados[c.chave].split("/").pop()})
+                          Abrir anexo ({String(p.dados[c.chave]).split("/").pop()})
                         </a>
                       ) : p.dados[c.chave] ? (
                         <span className="mudo">Anexo indisponível</span>
                       ) : (
                         "—"
                       )
+                    ) : c.tipo === "colaborador" ? (
+                      String(p.dados[`${c.chave}_nome`] ?? "—")
+                    ) : c.tipo === "hospedes" && Array.isArray(p.dados[c.chave]) ? (
+                      <ul style={{ margin: 0, paddingLeft: 18 }}>
+                        {(p.dados[c.chave] as { nome: string; cpf: string | null; folha?: boolean }[]).map((h, i) => (
+                          <li key={i}>{h.nome}{h.cpf ? ` · CPF ${h.cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4")}` : " · sem CPF no cadastro"}</li>
+                        ))}
+                      </ul>
+                    ) : c.chave === "link" && /^https?:\/\//.test(String(p.dados[c.chave] ?? "")) ? (
+                      <a href={String(p.dados[c.chave])} target="_blank" rel="noopener noreferrer">{String(p.dados[c.chave])}</a>
                     ) : (
-                      valorCampo(c.tipo, p.dados[c.chave])
+                      <>
+                        {valorCampo(c.tipo, p.dados[c.chave])}
+                        {c.tipo === "pix" && p.dados[`${c.chave}_origem`] ? <span className="pequeno mudo"> (do {String(p.dados[`${c.chave}_origem`])})</span> : null}
+                      </>
                     )}
                   </dd>
                 </div>
               ))}
+              {p.tipos_pedido.regra === "hotel" && p.dados.diarias ? (
+                <><dt>Diárias</dt><dd>{String(p.dados.diarias)} · {String(p.dados.pessoas ?? "")} pessoa(s)</dd></>
+              ) : null}
               {p.solicitantes && (
                 <>
                   <dt>Contato do solicitante</dt>
-                  <dd>{p.solicitantes.email ?? "sem e-mail cadastrado"}</dd>
+                  <dd>{[p.solicitantes.email, p.solicitantes.telefone].filter(Boolean).join(" · ") || "sem contato no cadastro"}</dd>
                 </>
               )}
             </dl>
@@ -160,6 +190,46 @@ export default async function DetalhePedido({ params }: { params: Promise<{ id: 
         </div>
 
         <div>
+          {p.status === "aguardando_aprovacao" && (
+            <div className={`cartao${horasEsperando >= 24 ? " cartao-alerta" : ""}`}>
+              <h2>Validação do gestor</h2>
+              <p style={{ margin: "0 0 10px" }}>
+                Esperando <strong>{gestor?.nome ?? "o coordenador do setor"}</strong> validar
+                {horasEsperando >= 24 ? <> · <strong>há {Math.floor(horasEsperando / 24)} dia(s)</strong></> : <> · há {horasEsperando} h</>}.
+              </p>
+              {p.gestor_colab_id && <BotaoWhats gestorColabId={p.gestor_colab_id} rotulo="Cobrar o gestor por WhatsApp" className={horasEsperando >= 24 ? "botao pequeno" : undefined} />}
+            </div>
+          )}
+          {p.validado_por && p.status !== "aguardando_aprovacao" && (
+            <p className="pequeno mudo" style={{ margin: "0 0 12px" }}>Gestor: {p.validado_por} em {dataHora(p.validado_em)}</p>
+          )}
+          {p.tipos_pedido.tem_valor && p.valor != null && (
+            <div className="cartao">
+              <h2>Pagamento</h2>
+              <div className="valor-grande">{moeda(p.valor)}</div>
+              <p style={{ margin: "4px 0 10px" }}>
+                {p.beneficiado && <>Para <strong>{p.beneficiado}</strong><br /></>}
+                {p.pago_em
+                  ? <span className="etiqueta verde">Pago em {dataHora(p.pago_em)}{p.pago_por ? ` por ${p.pago_por}` : ""}</span>
+                  : <>A pagar{p.prazo ? <> · previsto para <strong>{fmtData(p.prazo)}</strong></> : null}</>}
+              </p>
+              {dup?.duplicado && <p className="aviso-duplicado">Atenção: há outro pedido com o mesmo valor para o mesmo beneficiado no mesmo dia. Confira antes de pagar.</p>}
+              {!["aguardando_aprovacao", "recusado", "cancelado"].includes(p.status) && <BotaoPago pedidoId={p.id} pago={!!p.pago_em} />}
+              {p.tipos_pedido.regra === "adiantamento" && <p className="pequeno mudo" style={{ marginTop: 8 }}>Ao marcar como pago, o desconto vai sozinho para a folha do mês seguinte (Conta de colaboradores).</p>}
+            </div>
+          )}
+          {p.checklist?.length > 0 && (
+            <div className="cartao">
+              <h2>Checklist ({p.checklist.filter((i) => i.feito_em).length}/{p.checklist.length})</h2>
+              <Checklist pedidoId={p.id} itens={p.checklist} />
+              <p className="pequeno mudo" style={{ marginTop: 8 }}>Quando a pessoa nova estiver cadastrada na folha, vincule os equipamentos entregues no estoque dela em Colaboradores e folha.</p>
+            </div>
+          )}
+          {p.solicitantes && (
+            <div style={{ margin: "0 0 14px" }}>
+              <BotaoWhats pedidoId={p.id} rotulo="Avisar o solicitante por WhatsApp" />
+            </div>
+          )}
           {p.status === "aberto" && <FormResposta id={p.id} prazo={p.prazo} />}
           {p.solicitantes && !["recusado", "cancelado"].includes(p.status) && (
             <CartaoConcluir id={p.id} status={p.status} protocolo={p.protocolo} nome={p.solicitantes.nome} email={p.solicitantes.email} />

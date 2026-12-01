@@ -751,3 +751,36 @@ a.link-cliente:hover strong { text-decoration: underline; color: var(--marca); }
 .peticao-conta b { font-size: 1.3rem; color: var(--texto); }
 .etiqueta.lembrar { background: #f3f7d9; color: #4d5a07; border: 1px solid #d9e48a; white-space: nowrap; }
 .aviso-validado { background: #fff8d6; border: 1px solid #ecd77a; border-left: 4px solid #d9b400; color: #5c4a00; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; line-height: 1.45; }
+
+/* Pacote de pedidos (01/12/2026) */
+.aviso-portal { background: var(--marca-clara, #eef6f2); border: 1px solid #cfe3d9; border-radius: 8px; padding: 9px 12px; margin: 0 0 14px; font-size: 0.92rem; line-height: 1.45; }
+.aviso-portal.alerta-portal { background: #fff8d6; border-color: #ecd77a; color: #5c4a00; }
+.aviso-portal.ok-portal { background: #eaf6ee; border-color: #bfe0c9; color: #1b5e33; }
+fieldset.campo { border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
+fieldset.campo legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
+.marcar-varios { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+label.marcar { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; cursor: pointer; }
+label.marcar input { width: auto; margin: 0; }
+.linha-hospede { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; align-items: center; }
+.linha-hospede select, .linha-hospede input { flex: 1; min-width: 150px; }
+.validar-item { border-top: 1px solid var(--borda, #e3e8e5); padding: 12px 0; }
+.validar-item:first-of-type { border-top: 0; }
+.meus-lista { list-style: none; padding: 0; margin: 0; }
+.meus-lista li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--borda, #e3e8e5); }
+.meus-lista li:first-child { border-top: 0; }
+.cartao-alerta { border-color: #ecd77a; background: #fffbea; }
+.linha-parada td { background: #fffbea; }
+.valor-grande { font-size: 1.6rem; font-weight: 700; color: var(--marca-escura, #124735); }
+.aviso-duplicado { background: #fff4e5; border: 1px solid #f5d39a; color: #7a4800; border-radius: 8px; padding: 8px 10px; font-size: 0.9rem; }
+.checklist { list-style: none; padding: 0; margin: 0; }
+.checklist li { padding: 4px 0; }
+.planner-setor { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 10px 0 4px; padding: 8px 10px; background: #f6f8f7; border-radius: 8px; }
+.link-pessoal { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.barra-pct { position: relative; background: #eef1ef; border-radius: 4px; height: 18px; }
+.barra-pct span { position: absolute; left: 0; top: 0; bottom: 0; background: #2a78d6; border-radius: 4px; min-width: 2px; }
+.barra-pct em { position: absolute; right: 6px; top: 0; font-style: normal; font-size: 0.78rem; line-height: 18px; color: var(--texto, #1d2522); }
+.conta-form { max-width: 820px; }
+/* DFC: cabeçalho da tabela fixo ao rolar e botão de voltar ao topo */
+.dfc-lancamentos { overflow-x: clip; }
+.dfc-lancamentos thead th { position: sticky; top: 0; z-index: 2; background: var(--superficie, #fff); box-shadow: 0 1px 0 var(--borda, #e3e8e5); }
+.voltar-topo { position: fixed; right: 22px; bottom: 84px; z-index: 30; background: var(--marca, #124735); color: #fff; border: 0; border-radius: 999px; padding: 9px 14px; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,.18); cursor: pointer; }

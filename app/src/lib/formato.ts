@@ -34,7 +34,13 @@ export function hojeSP() {
 
 export function valorCampo(tipo: string, v: unknown) {
   if (v === null || v === undefined || v === "") return "—";
-  if (tipo === "numero") return moeda(v as string);
+  if (tipo === "numero") return moeda(String(v).replace(",", ".") as string);
   if (tipo === "data") return data(String(v));
+  if (Array.isArray(v)) {
+    if (!v.length) return "—";
+    // hóspedes: [{nome, cpf}] — o CPF aparece só como os 3 últimos dígitos fora da página do pedido
+    return v.map((x) => (x && typeof x === "object" ? (x as { nome?: string }).nome ?? "" : String(x))).filter(Boolean).join(", ");
+  }
+  if (typeof v === "object") return JSON.stringify(v);
   return String(v);
 }

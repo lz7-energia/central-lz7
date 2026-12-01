@@ -1,17 +1,38 @@
-export type TipoCampo = "texto" | "texto_longo" | "numero" | "data" | "lista" | "arquivo";
+export type TipoCampo =
+  | "texto" | "texto_longo" | "numero" | "data" | "lista" | "arquivo"
+  // tipos do pacote de 01/12/2026
+  | "multipla"     // várias opções marcadas (lista em dados)
+  | "sugestao"     // texto com sugestões (fonte: beneficiado | projeto)
+  | "pix"          // chave Pix; com "cadastro" oferece a chave do cadastro da folha (o servidor completa)
+  | "colaborador"  // escolhe um colaborador da folha (guarda o id do solicitante → colab)
+  | "placa"        // placa da Frota ou outra digitada
+  | "hospedes"     // lista de pessoas (colaborador ou nome + CPF)
+  | "aviso";       // só um texto informativo
 
 export type Campo = {
   chave: string;
   rotulo: string;
   tipo: TipoCampo;
   obrigatorio?: boolean;
-  opcoes?: string[]; // só no tipo "lista"
+  opcoes?: string[]; // "lista" e "multipla"
+  outro?: boolean;   // "lista": a opção "Outro" pede um texto
+  fonte?: "beneficiado" | "projeto"; // "sugestao"
+  cadastro?: boolean; // "pix": vem marcado "usar a chave do cadastro"
+  de?: string;        // "pix": de qual campo colaborador vem a chave (senão, do solicitante)
+  filtro?: "cooperado"; // "colaborador"
+  padrao?: string;
+};
+
+export type TipoPortal = {
+  id: number; setor_id: string; nome: string; exige_aprovacao: boolean; campos: Campo[];
+  regra?: string | null; so_cooperado?: boolean; descricao?: string | null; prazo_dias?: number;
 };
 
 export type OpcoesPortal = {
   setores: { id: string; nome: string }[];
-  tipos: { id: number; setor_id: string; nome: string; exige_aprovacao: boolean; campos: Campo[] }[];
-  solicitantes: { id: number; nome: string }[];
+  tipos: TipoPortal[];
+  solicitantes: { id: number; nome: string; cooperado?: boolean; pix_fim?: string | null }[];
+  placas?: { placa: string; modelo: string }[];
 };
 
 export type StatusPedido =

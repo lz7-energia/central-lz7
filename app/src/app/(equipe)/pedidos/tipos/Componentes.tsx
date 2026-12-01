@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Campo, TipoCampo } from "@/lib/tipos";
-import { excluirTipo, restaurarTipo, salvarTipo, type Resultado } from "./acoes";
+import { excluirTipo, restaurarTipo, salvarPlannerSetor, salvarTipo, type Resultado } from "./acoes";
 
 const NOMES: Record<TipoCampo, string> = {
   texto: "Texto curto", texto_longo: "Texto longo", numero: "Valor (R$)", data: "Data", lista: "Lista de opções", arquivo: "Anexo (arquivo)",
+  multipla: "Marcar várias opções", sugestao: "Texto com sugestões", pix: "Chave Pix", colaborador: "Colaborador da folha",
+  placa: "Placa da Frota", hospedes: "Pessoas (hotel)", aviso: "Aviso (só texto)",
 };
 type Linha = Campo & { uid: number; opcoesTexto: string };
 
@@ -23,7 +25,7 @@ export function EditorTipo({ setores, tipo, setorInicial }: { setores: { id: str
       .map((c, i) => ({ ...c, uid: i + 1, opcoesTexto: (c.opcoes ?? []).join("\n") })));
   const muda = (uid: number, m: Partial<Linha>) => setCampos(campos.map((c) => (c.uid === uid ? { ...c, ...m } : c)));
   const mover = (i: number, d: number) => { const n = [...campos]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; setCampos(n); };
-  const json = JSON.stringify(campos.map(({ uid: _u, opcoesTexto, ...c }) => ({ ...c, opcoes: c.tipo === "lista" ? opcoesTexto.split("\n") : undefined })));
+  const json = JSON.stringify(campos.map(({ uid: _u, opcoesTexto, ...c }) => ({ ...c, opcoes: c.tipo === "lista" || c.tipo === "multipla" ? opcoesTexto.split("\n") : undefined })));
 
   return (
     <form action={acao} className="cartao" style={{ maxWidth: 820 }}>
@@ -61,7 +63,7 @@ export function EditorTipo({ setores, tipo, setorInicial }: { setores: { id: str
               </select>
             </div>
           </div>
-          {c.tipo === "lista" && (
+          {(c.tipo === "lista" || c.tipo === "multipla") && (
             <div className="campo">
               <label>Opções (uma por linha)</label>
               <textarea value={c.opcoesTexto} onChange={(e) => muda(c.uid, { opcoesTexto: e.target.value })} style={{ minHeight: 70 }} />
@@ -108,5 +110,23 @@ export function BotoesTipo({ id, nome, fora = false }: { id: number; nome: strin
       </button>
       {msg.erro && <span className="pequeno" style={{ color: "var(--perigo)" }}>{msg.erro}</span>}
     </span>
+  );
+}
+
+export function PlannerSetor({ setorId, todos, pessoas, equipe }: { setorId: string; todos: boolean; pessoas: string[]; equipe: { id: string; nome: string }[] }) {
+  const [estado, acao, salvando] = useActionState(salvarPlannerSetor, {});
+  const [tudo, setTudo] = useState(todos);
+  return (
+    <form action={acao} className="planner-setor">
+      <input type="hidden" name="setor_id" value={setorId} />
+      <span className="pequeno mudo">Tarefas no planner de:</span>
+      <label className="marcar pequeno"><input type="checkbox" name="todos" checked={tudo} onChange={(e) => setTudo(e.target.checked)} /> toda a equipe</label>
+      {!tudo && equipe.map((p) => (
+        <label key={p.id} className="marcar pequeno"><input type="checkbox" name="pessoa" value={p.id} defaultChecked={pessoas.includes(p.id)} /> {p.nome}</label>
+      ))}
+      <button className="botao secundario pequeno" disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</button>
+      {estado.ok && <span className="pequeno" style={{ color: "var(--ok, #1b6b3a)" }}>{estado.ok}</span>}
+      {estado.erro && <span className="pequeno" style={{ color: "var(--perigo)" }}>{estado.erro}</span>}
+    </form>
   );
 }
