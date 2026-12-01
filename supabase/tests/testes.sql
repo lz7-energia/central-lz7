@@ -1200,3 +1200,14 @@ do $$ declare v_comp text := to_char(date_trunc('month', current_date) + interva
   reset role;
   raise notice 'OK pacote de pedidos';
 end $$;
+
+-- 41) Conferência fiscal: só a equipe lê
+insert into public.fiscal_conferencia (mes, origem, flow_qtd, flow_ids) values ('2026-11', 'recebida', 2, '{"a","b"}');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin if (select flow_qtd from public.fiscal_conferencia where mes = '2026-11') <> 2 then raise exception 'equipe não lê a conferência'; end if; end $$;
+select set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', false);
+do $$ begin if exists (select 1 from public.fiscal_conferencia) then raise exception 'obras lê a conferência'; end if; end $$;
+reset role;
+delete from public.fiscal_conferencia;
+do $$ begin raise notice 'OK conferência fiscal'; end $$;

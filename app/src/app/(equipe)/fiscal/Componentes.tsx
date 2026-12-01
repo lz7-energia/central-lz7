@@ -10,6 +10,35 @@ const ni = (v: unknown) => (v === null || v === undefined || v === "" || (Array.
 const dataBr = (d: string | null) => (d ? d.split("-").reverse().join("/") : "Não informado");
 const nomeTipo: Record<string, string> = { nfe: "NF-e", nfse: "NFS-e", resumo: "Resumo/DANFE" };
 
+// Ordenação das notas em cada tabela (01/12/2026): data, número, nome (emitente nas entradas, destinatário nas saídas) e valor.
+type Ordem = { campo: "data" | "numero" | "nome" | "valor"; sobe: boolean };
+const nomeDe = (n: Nota) => (n.direcao === "saida" ? n.dest_nome : n.emitente_nome) || "";
+function ordenar(notas: Nota[], o: Ordem) {
+  const f = o.sobe ? 1 : -1;
+  const cmp: Record<Ordem["campo"], (a: Nota, b: Nota) => number> = {
+    data: (a, b) => (a.data_emissao ?? "").localeCompare(b.data_emissao ?? "") || (Number(a.numero) || 0) - (Number(b.numero) || 0),
+    numero: (a, b) => (Number(a.numero) || 0) - (Number(b.numero) || 0) || a.numero.localeCompare(b.numero),
+    nome: (a, b) => nomeDe(a).localeCompare(nomeDe(b), "pt-BR", { sensitivity: "base" }),
+    valor: (a, b) => (a.valor_total ?? 0) - (b.valor_total ?? 0),
+  };
+  return [...notas].sort((a, b) => cmp[o.campo](a, b) * f);
+}
+function Ordenar({ o, set }: { o: Ordem; set: (o: Ordem) => void }) {
+  const op: [Ordem["campo"], string][] = [["data", "Data"], ["numero", "Número"], ["nome", "Nome"], ["valor", "Valor"]];
+  return (
+    <span className="fis-ordenar">
+      <span className="mudo pequeno">Ordenar:</span>
+      {op.map(([c, r]) => (
+        <button key={c} type="button" className={o.campo === c ? "ativo" : ""}
+          onClick={() => set(o.campo === c ? { campo: c, sobe: !o.sobe } : { campo: c, sobe: c === "nome" || c === "data" || c === "numero" })}
+          title={o.campo === c ? "Clique de novo para inverter" : undefined}>
+          {r}{o.campo === c ? (o.sobe ? " ↑" : " ↓") : ""}
+        </button>
+      ))}
+    </span>
+  );
+}
+
 export function BotaoSincronizar() {
   const router = useRouter();
   const [pend, iniciar] = useTransition();
@@ -61,6 +90,8 @@ function Detalhe({ n }: { n: Nota }) {
 type Tab = (typeof TABELAS)[number];
 export function TabelaFiscal({ tabela, notas, total }: { tabela: Tab; notas: Nota[]; total: { qtd: number; valor: number; pis: number; cofins: number; icms: number; ipi: number; iss: number } }) {
   const [aberta, setAberta] = useState<number | null>(null);
+  const [ordem, setOrdem] = useState<Ordem>({ campo: "data", sobe: true });
+  const lista = ordenar(notas, ordem);
   const cols = tabela.colunas;
   const credito = tabela.id === "entrada_produtos";
   const nomeCol: Record<string, string> = credito ? { pis: "Crédito PIS", cofins: "Crédito COFINS", icms: "ICMS", ipi: "IPI" } : { pis: "PIS", cofins: "COFINS", icms: "ICMS", ipi: "IPI", iss: "ISS", piscofins: "PIS/COFINS" };
@@ -68,12 +99,15 @@ export function TabelaFiscal({ tabela, notas, total }: { tabela: Tab; notas: Not
   const tot = (c: string) => (c === "piscofins" ? total.pis + total.cofins : (total as never)[c]);
   return (
     <section className="cartao fis-tabela">
-      <h2>Tabela {tabela.n} — {tabela.titulo} <span className="mudo pequeno">({notas.length})</span></h2>
+      <div className="fis-titulo">
+        <h2>Tabela {tabela.n} — {tabela.titulo} <span className="mudo pequeno">({notas.length})</span></h2>
+        {notas.length > 1 && <Ordenar o={ordem} set={setOrdem} />}
+      </div>
       {notas.length === 0 ? <p className="mudo pequeno" style={{ margin: 0 }}>Nenhuma nota neste mês.</p> : (
         <div className="tabela-caixa"><table>
           <thead><tr><th>Discriminação</th>{credito && <th>Crédito</th>}<th className="num">{tabela.id.startsWith("saida") ? "Valor de saída" : "Valor"}</th>{cols.map((c) => <th key={c} className="num">{nomeCol[c]}</th>)}<th></th></tr></thead>
           <tbody>
-            {notas.map((n) => (
+            {lista.map((n) => (
               <Fragment key={n.id}>
                 <tr className={`fis-linha st-${n.status}`} onClick={() => setAberta(aberta === n.id ? null : n.id)}>
                   <td>
@@ -101,14 +135,18 @@ export function Pendentes({ notas }: { notas: Nota[] }) {
   const [pend, iniciar] = useTransition();
   const [aberta, setAberta] = useState<number | null>(null);
   const [msg, setMsg] = useState<Resultado>({});
+  const [ordem, setOrdem] = useState<Ordem>({ campo: "data", sobe: true });
   if (!notas.length) return null;
   const agir = (id: number, d: "modelo" | "despesas" | "aguardar") => iniciar(async () => { const r = await decidir(id, d); setMsg(r); router.refresh(); });
   return (
     <section className="cartao fis-tabela fis-pendentes">
-      <h2>Pendentes de confirmação <span className="mudo pequeno">({notas.length}) · fora dos totais até decidir</span></h2>
+      <div className="fis-titulo">
+        <h2>Pendentes de confirmação <span className="mudo pequeno">({notas.length}) · fora dos totais até decidir</span></h2>
+        {notas.length > 1 && <Ordenar o={ordem} set={setOrdem} />}
+      </div>
       {msg.erro && <div className="erro">{msg.erro}</div>}
       {msg.ok && <div className="ok">{msg.ok}</div>}
-      {notas.map((n) => (
+      {ordenar(notas, ordem).map((n) => (
         <div key={n.id} className="fis-pend">
           <div className="fis-pend-topo" onClick={() => setAberta(aberta === n.id ? null : n.id)}>
             <div>
@@ -219,5 +257,54 @@ export function Conferencia({ divergencias }: { divergencias: Divergencia[] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+
+/** Conferência com o Flow: quantas notas o Flow tem no mês × quantas estão na central, por origem. */
+export type LinhaConferencia = { origem: string; rotulo: string; flow: number | null; canceladasFlow: number | null; central: number; faltando: number; semXml: number; sobrando: number };
+export function ConferenciaFlow({ mes, nomeMes, linhas, atualizado }: { mes: string; nomeMes: string; linhas: LinhaConferencia[]; atualizado: string | null }) {
+  const router = useRouter();
+  const [pend, iniciar] = useTransition();
+  const [r, setR] = useState<Resultado>({});
+  const semDados = linhas.every((l) => l.flow === null);
+  const bate = !semDados && linhas.every((l) => l.faltando === 0 && l.semXml === 0);
+  return (
+    <section className={`cartao fis-conferencia ${semDados ? "" : bate ? "ok" : "alerta"}`}>
+      <div className="fis-titulo">
+        <h2>Conferência com o Flow · {nomeMes}</h2>
+        <button className="botao pequeno" disabled={pend}
+          onClick={() => iniciar(async () => { setR({}); setR(await sincronizarAgora(mes)); router.refresh(); })}>
+          {pend ? "Puxando… (até 2 minutos)" : `Forçar puxar as notas de ${nomeMes}`}
+        </button>
+      </div>
+      {semDados ? (
+        <p className="mudo pequeno" style={{ margin: 0 }}>Ainda sem contagem do Flow para este mês: clique em “Forçar puxar” (a contagem vem na próxima rodada da sincronização).</p>
+      ) : (
+        <>
+          <p className="pequeno" style={{ margin: "0 0 8px" }}>
+            {bate ? <strong>Bate com o Flow.</strong> : <strong>Não bate com o Flow ainda.</strong>} Contagem do Flow de {atualizado ? new Date(atualizado).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—"}.
+          </p>
+          <div className="tabela-caixa"><table>
+            <thead><tr><th></th><th className="num">No Flow</th><th className="num">Na central</th><th className="num">Faltando</th><th className="num">Sem XML ainda</th><th className="num">Canceladas no Flow</th></tr></thead>
+            <tbody>
+              {linhas.map((l) => (
+                <tr key={l.origem}>
+                  <td>{l.rotulo}</td>
+                  <td className="num">{l.flow ?? "—"}</td>
+                  <td className="num">{l.central}{l.sobrando ? <div className="pequeno mudo">{l.sobrando} que o Flow não lista mais</div> : null}</td>
+                  <td className="num" style={l.faltando ? { color: "var(--perigo)", fontWeight: 600 } : undefined}>{l.faltando}</td>
+                  <td className="num" style={l.semXml ? { color: "#9a6b00", fontWeight: 600 } : undefined}>{l.semXml}</td>
+                  <td className="num mudo">{l.canceladasFlow ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+          {!bate && <p className="mudo pequeno" style={{ margin: "8px 0 0" }}>“Faltando” = nota que o Flow tem e a central ainda não. “Sem XML ainda” = já entrou como pendente, esperando o XML. Cada clique em “Forçar puxar” trabalha até 2 minutos, com este mês na frente; clique de novo até zerar.</p>}
+        </>
+      )}
+      {r.ok && <div className="pequeno" style={{ color: "var(--marca)", marginTop: 8 }}>{r.ok}</div>}
+      {r.erro && <div className="pequeno" style={{ color: "var(--perigo)", marginTop: 8 }}>{r.erro}</div>}
+    </section>
   );
 }

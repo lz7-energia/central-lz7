@@ -4,7 +4,7 @@ import { supabaseUsuario } from "@/lib/supabase/server";
 import { todasAsLinhas } from "@/lib/paginar";
 import { dataHora, hojeSP } from "@/lib/formato";
 import { PRIMEIRO_MES, TABELAS, conferir, mesesDesde, nomeMes, totais, type ApuracaoEscritorio, type Nota, type NotaEscritorio } from "@/lib/fiscal";
-import { BotaoSincronizar, Conferencia, ImportarEscritorio, TabelaFiscal, Pendentes } from "./Componentes";
+import { BotaoSincronizar, Conferencia, ConferenciaFlow, ImportarEscritorio, TabelaFiscal, Pendentes, type LinhaConferencia } from "./Componentes";
 
 export const metadata: Metadata = { title: "PIS e COFINS" };
 export const dynamic = "force-dynamic";
@@ -19,12 +19,13 @@ export default async function Fiscal({ searchParams }: { searchParams: Promise<{
   const mes = sp.mes && meses.includes(sp.mes) ? sp.mes : meses[meses.length - 1];
   const filtro = ["ok", "divergente", "pendente"].includes(sp.status ?? "") ? sp.status! : "";
   const sb = await supabaseUsuario();
-  const [{ data: notas }, { data: ult }, { data: log }, { data: escNotas }, { data: escApur }] = await Promise.all([
+  const [{ data: notas }, { data: ult }, { data: log }, { data: escNotas }, { data: escApur }, { data: conf }] = await Promise.all([
     todasAsLinhas<Nota>((de, ate) => sb.from("fiscal_notas").select("*").eq("competencia", mes).order("data_emissao").order("numero").range(de, ate)),
     sb.from("sincronizacoes").select("terminada_em, sucesso, erro").eq("recurso", "fiscal").not("terminada_em", "is", null).order("id", { ascending: false }).limit(1).maybeSingle(),
     sb.from("fiscal_log").select("em, numero, texto").order("em", { ascending: false }).limit(15),
     todasAsLinhas<NotaEscritorio>((de, ate) => sb.from("fiscal_escritorio_notas").select("*").eq("competencia", mes).order("id").range(de, ate)),
     sb.from("fiscal_escritorio_apuracao").select("*").eq("competencia", mes),
+    sb.from("fiscal_conferencia").select("origem, flow_qtd, flow_canceladas, flow_ids, atualizado_em").eq("mes", mes),
   ]);
   const apur = Object.fromEntries(((escApur ?? []) as ApuracaoEscritorio[]).map((a) => [a.tributo, a])) as Partial<Record<"pis" | "cofins", ApuracaoEscritorio>>;
   const temEscritorio = (escNotas ?? []).length > 0 || Object.keys(apur).length > 0;
@@ -33,6 +34,21 @@ export default async function Fiscal({ searchParams }: { searchParams: Promise<{
   const divergencias = temEscritorio ? conferir(todas, (escNotas ?? []) as NotaEscritorio[]) : [];
   const visiveis = filtro ? todas.filter((n) => n.status === filtro) : todas;
   const canceladas = todas.filter((n) => n.status === "cancelada");
+  // Conferência com o Flow (por origem): ids que o Flow tem × notas não canceladas da central no mês.
+  const ORIGENS: [string, string][] = [["saida_produto", "Notas de produto emitidas"], ["saida_servico", "Notas de serviço emitidas"], ["recebida", "Notas recebidas"]];
+  const linhasConf: LinhaConferencia[] = ORIGENS.map(([origem, rotulo]) => {
+    const c = (conf ?? []).find((x) => x.origem === origem);
+    const daCentral = todas.filter((n) => n.origem === origem && n.status !== "cancelada");
+    const ids = new Set(daCentral.map((n) => n.flow_id));
+    const doFlow = new Set<string>((c?.flow_ids as string[]) ?? []);
+    return {
+      origem, rotulo, flow: c ? c.flow_qtd : null, canceladasFlow: c ? c.flow_canceladas : null, central: daCentral.length,
+      faltando: c ? [...doFlow].filter((id) => !ids.has(id)).length : 0,
+      semXml: daCentral.filter((n) => n.status === "pendente" && !n.xml_completo && /XML ainda não baixado/.test(n.motivo ?? "")).length,
+      sobrando: c ? daCentral.filter((n) => !doFlow.has(n.flow_id)).length : 0,
+    };
+  });
+  const confEm = (conf ?? []).map((x) => x.atualizado_em as string).sort().pop() ?? null;
   const link = (o: { status: string }) => `/fiscal?mes=${mes}${o.status ? `&status=${o.status}` : ""}`;
 
   return (
@@ -55,6 +71,8 @@ export default async function Fiscal({ searchParams }: { searchParams: Promise<{
       <div className="fis-meses">
         {meses.map((m) => <Link key={m} href={`/fiscal?mes=${m}`} className={m === mes ? "ativo" : ""}>{nomeMes(m)}</Link>)}
       </div>
+
+      <ConferenciaFlow mes={mes} nomeMes={nomeMes(mes)} linhas={linhasConf} atualizado={confEm} />
 
       <div className="fis-cards">
         <div className="fis-card destaque"><span>PIS a pagar · tomando crédito</span><strong>{brl(T.comCredito.pis)}</strong><small>não cumulativo{T.cumulativo.pis ? ` · + ${brl(T.cumulativo.pis)} cumulativo (serviços)` : ""}</small></div>
