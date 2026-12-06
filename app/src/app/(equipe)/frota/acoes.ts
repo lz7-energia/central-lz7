@@ -119,3 +119,24 @@ export async function excluirRegistro(tipo: Tipo, veiculoId: string, id: string)
   pronto(veiculoId);
   return {};
 }
+
+/** Anexa o arquivo (PDF/foto) de um documento do carro: fica na Central de arquivos como "Veículos" e ligado ao documento da Frota. */
+export async function anexarArquivoDoc(docId: string, enviado: { path: string; nome: string; tamanho: number; mime: string }): Promise<Resposta> {
+  const sb = await sessao();
+  const id = uuid(docId);
+  if (!id || !/^\d{4}-\d{2}\/[0-9a-f-]{36}-/i.test(enviado.path)) return { erro: "Arquivo inválido." };
+  const { data: doc } = await sb.from("frota_documentos").select("id, veiculo_id, tipo, descricao, vencimento, aviso_dias, frota_veiculos(placa, unidade_id)").eq("id", id).maybeSingle();
+  if (!doc) return { erro: "Documento não encontrado." };
+  const v = doc.frota_veiculos as unknown as { placa: string; unidade_id: string | null } | null;
+  const p = await perfilAtual();
+  const { data: arq, error } = await sb.from("arq_documentos").insert({
+    unidade_id: v?.unidade_id ?? null, tipo_id: "veiculos", titulo: `${v?.placa ?? ""} – ${doc.tipo}${doc.descricao ? ` (${doc.descricao})` : ""}`.slice(0, 200),
+    arquivo_path: enviado.path, arquivo_nome: enviado.nome.slice(0, 200), tamanho: enviado.tamanho, mime: enviado.mime || null,
+    validade: null, aviso_dias: doc.aviso_dias ?? 30, enviado_por: p?.id, responsavel_id: p?.id,
+  }).select("id").single();
+  if (error || !arq) return { erro: "Não foi possível salvar o arquivo." };
+  const { error: e2 } = await sb.from("frota_documentos").update({ arquivo_id: arq.id }).eq("id", id);
+  if (e2) return { erro: "Arquivo salvo, mas não consegui ligar ao documento." };
+  pronto(doc.veiculo_id as string);
+  return { id: arq.id };
+}

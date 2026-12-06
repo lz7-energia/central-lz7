@@ -402,6 +402,9 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   `frota_documentos` (licenciamento, seguro, IPVA… com vencimento e aviso), `frota_manutencoes`, `frota_multas` (motorista da data preenchido
   pelo histórico, `frota_motorista_em`), `frota_abastecimentos` (motorista do dia; o maior km vira o km do carro). RLS `eh_equipe()`.
 - Alertas (`lib/frota.ts`, `alertasDoVeiculo`): documento vencido/vencendo, revisão por data (15 dias) ou km (1.000 km), multa pendente.
+- **Documentos dos carros só na Frota** (06/12/2026, migração `20261206000047_pacote_parte3.sql`): o documento da Frota anexa o arquivo
+  (coluna Arquivo, `anexarArquivoDoc`; vai para a Central de arquivos como tipo "Veículos" da unidade do carro, `frota_documentos.arquivo_id`).
+  Na Central de arquivos o envio não oferece mais "Veículos" e há um atalho para a Frota.
 - Multa com motorista e valor: "Descontar do motorista" abre `/conta-colaboradores?colab=&valor=&motivo=` com o desconto preenchido (a pessoa confere e salva).
 - Planner do responsável (`lib/frota-planner.ts`, ids `frota-<carro8>-d|r|m-<registro8>`, refeito a cada mudança): renovar documento,
   revisão por data e multa pendente com vencimento, com link para o carro.
@@ -540,6 +543,14 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   `sincronizacoes`), agendamentos do pg_cron (`cron.job` + última execução) e o planner/ClickUp de cada pessoa.
 - **Atualizar agora** por sincronização: `admin_disparar_sincronizacao(recurso)` chama a função pelo pg_net (não espera); a trava de
   10 minutos de cada função continua. Endereços em `sync_funcoes` (no teste: hyper-function, fiscal-sincronizar, super-function).
+- **Quem tem acesso** (06/12/2026, `#acessos`): `acessos_dia` (uma linha por pessoa e dia), gravado pelo `proxy.ts` (`registrar_acesso`)
+  no primeiro pedido de cada bloco de 3 h (cookie `central-acesso`); `admin_acessos()` = perfil, último acesso, dias/vezes nos últimos 30 e os dias.
+- **Erros das telas** (`#erros`): `public/erros.js` (carregado no layout e nas páginas próprias; `window.centralErro`) e `app/error.tsx`
+  mandam para `/api/erro` → `registrar_erro` (`erros_site`, 60 por pessoa/dia, mesmo erro 1× a cada 10 min, guardados 90 dias).
+- **Teste dos movimentos bancários** (`#movimentos`): "Puxar do Flow" = `admin_testar_movimentos(mes)` chama a função do DFC com
+  `{"movimentos": "AAAA-MM"}` (lê `movimentosBancarios/`, só GET, grava `flow_movimentos`; não mexe no DFC); "Comparar" =
+  `conc_comparar_movimentos(mes)`: por conciliação que começa no mês, linhas do Flow do Excel (data + valor em centavos) × API, no banco da
+  API que mais bate (iguais, só no Excel, só na API, sinal trocado). Só se bater em todos os bancos a conciliação passa a puxar sozinha (não feito).
 - Duas falhas seguidas de uma sincronização → tarefa `saude-<recurso>` no planner de cada admin (`lib/saude-planner.ts`, `soCentral`,
   não vai ao ClickUp), pelo agendador do planner; some quando volta a dar certo.
 
@@ -551,6 +562,8 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   "Voltar ao padrão". Tabela `tela_ordem` (uma linha por pessoa, RLS só a própria), `lib/ordem.ts` (`aplicarOrdem`; módulo novo vai para o fim).
 - **Busca geral** (06/12/2026): lupa no topo da Administrativa → `/busca?q=` (clientes, projetos/pedidos de venda, protocolos do portal, placas,
   colaboradores, notas fiscais, documentos, candidatos; 8 por grupo, sob o RLS de quem busca).
+- **Resumo da diretoria** (`/resumo`, 06/12/2026; link na Início): recebido no mês (× mesmo período do mês anterior), vencido (clientes,
+  >30 dias), previsão 30 dias, notas a emitir (`notas_a_emitir_todas`), obras concluídas no mês e pedidos do portal; Copiar link / WhatsApp.
 - **Card do Financeiro** na Início: quanto vence hoje no contas a receber e quanto há para pagar hoje (pedidos do portal com valor até hoje, não pagos).
 - **Barra da Central** (`lib/barra-central.ts`) no topo das páginas próprias Comissões, Financiamento, Conciliação e Planner (logo, módulo, volta);
   títulos das abas no padrão "<tela> · Central LZ7".

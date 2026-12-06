@@ -43,7 +43,8 @@ export default async function Empresa({ params, searchParams }: { params: Promis
         <div className="empresa-grade">
           <div className="empresa-col">
             <DadosUnidade key={u.id} u={u} />
-            <EnviarArquivos unidadeId={u.id} tipos={tipos} />
+            <EnviarArquivos unidadeId={u.id} tipos={tipos.filter((t) => t.id !== "veiculos")} />
+            <p className="pequeno mudo" style={{ margin: "4px 2px 0" }}>Documentos dos carros (licenciamento, seguro, IPVA) ficam na <Link href="/frota">Frota</Link>, com vencimento e aviso.</p>
           </div>
           <section className="cartao">
             <h2>Documentos ({docs.length})</h2>
@@ -51,6 +52,7 @@ export default async function Empresa({ params, searchParams }: { params: Promis
             {porTipo.map(({ t, l }) => (
               <div key={t.id || "sem"} className="grupo-tipo">
                 <h3>{t.nome}{t.restrito ? " 🔒" : ""} <span className="mudo pequeno">({l.length})</span></h3>
+                {t.id === "veiculos" && <p className="pequeno mudo">Documentos novos de carros vão na <Link href="/frota">Frota</Link>; estes são os enviados antes.</p>}
                 {l.map((d) => <DocLinha key={d.id} doc={d} tipos={tipos} empresas={empresas} unidades={unidades} pessoas={pessoas} hoje={hoje} admin={admin} />)}
               </div>
             ))}

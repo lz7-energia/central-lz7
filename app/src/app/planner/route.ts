@@ -50,6 +50,7 @@ ${barra.html}
 </div>
 <div id="modal-root"></div>
 <div id="toast"></div>
+<script src="/erros.js?v=1"></script>
 <script src="/planner-app/planner.js?v=${VERSAO}"></script>
 </body>
 </html>`;

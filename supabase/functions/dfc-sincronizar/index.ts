@@ -95,11 +95,60 @@ export function linhaTitulo(tipo: "pagar" | "receber", l: any, d: any | null, ag
   };
 }
 
+/** Movimento bancário do Flow (teste de 06/12/2026): campos com nomes alternativos, porque o formato ainda não foi visto. */
+export function linhaMovimento(m: any, agora: string) {
+  const valorBruto = num(m.valor ?? m.valorMovimento ?? m.valorLancamento ?? m.valorTotal);
+  const tipo = txt(m.tipo ?? m.tipoMovimento ?? m.tipoLancamento ?? m.origem);
+  const debito = /^(PG|D|S)/i.test(tipo ?? "") || m.debito === true || m.entradaSaida === "S";
+  const valor = valorBruto == null ? null : (valorBruto < 0 || !debito ? valorBruto : -valorBruto);
+  return {
+    flow_id: String(m.id),
+    data: dataISO(m.data ?? m.dataMovimento ?? m.dataLancamento ?? m.dataBaixa ?? m.dataCompensacao),
+    valor,
+    tipo,
+    banco: txt(m.banco?.apelido ?? m.banco?.nome ?? m.contaBancaria?.apelido ?? m.contaBancaria?.descricao ?? m.nomeBanco),
+    banco_id: (m.banco?.id ?? m.idBanco ?? m.contaBancaria?.id ?? m.idContaBancaria) != null ? String(m.banco?.id ?? m.idBanco ?? m.contaBancaria?.id ?? m.idContaBancaria) : null,
+    historico: txt(m.historico ?? m.descricao ?? m.observacao),
+    bruto: m,
+    sincronizado_em: agora,
+  };
+}
+
+/** Teste: copia os movimentos bancários de um mês (AAAA-MM) para flow_movimentos. Só GET. */
+async function testeMovimentos(sb: any, mes: string) {
+  const agora = new Date().toISOString();
+  const lidos = await todos("movimentosBancarios", "&carregarBanco=true");
+  const linhas = lidos.map((m) => linhaMovimento(m, agora));
+  const doMes = linhas.filter((l) => l.data?.startsWith(mes));
+  const [a, m] = mes.split("-").map(Number);
+  const fim = `${m === 12 ? a + 1 : a}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01`;
+  const { error } = await sb.from("flow_movimentos").delete().gte("data", `${mes}-01`).lt("data", fim);
+  if (error) throw new Error(error.message);
+  await emLotes(doMes, (lote) => sb.from("flow_movimentos").upsert(lote, { onConflict: "flow_id" }));
+  return { lidos: lidos.length, do_mes: doMes.length, sem_data: linhas.filter((l) => !l.data).length,
+    exemplo_campos: lidos[0] ? Object.keys(lidos[0]).slice(0, 40) : [] };
+}
+
 const baixado = (tipo: string, l: any) => (tipo === "pagar" ? l.baixado === true : l.situacao === "Baixado") && !!dataISO(l.dataBaixa);
 
-Deno.serve(async () => {
+Deno.serve(async (req: Request) => {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
   if (!TOKEN) return Response.json({ erro: "FLOW_API_TOKEN não configurado" }, { status: 500 });
+  const corpo = await req.json().catch(() => ({}));
+
+  // Teste dos movimentos bancários (corpo {"movimentos": "AAAA-MM"}): não mexe no DFC.
+  if (typeof corpo?.movimentos === "string" && /^\d{4}-\d{2}$/.test(corpo.movimentos)) {
+    const { data: reg } = await sb.from("sincronizacoes").insert({ recurso: "movimentos" }).select("id").single();
+    try {
+      const r = await testeMovimentos(sb, corpo.movimentos);
+      await sb.from("sincronizacoes").update({ terminada_em: new Date().toISOString(), registros: r.do_mes, sucesso: true,
+        erro: `Teste ${corpo.movimentos}: ${r.lidos} lidos, ${r.do_mes} do mês, ${r.sem_data} sem data. Campos: ${r.exemplo_campos.join(", ")}`.slice(0, 500) }).eq("id", reg?.id);
+      return Response.json(r);
+    } catch (e) {
+      await sb.from("sincronizacoes").update({ terminada_em: new Date().toISOString(), sucesso: false, erro: String((e as Error)?.message ?? e).slice(0, 500) }).eq("id", reg?.id);
+      return Response.json({ erro: String((e as Error)?.message ?? e) }, { status: 500 });
+    }
+  }
 
   const desde = new Date(Date.now() - INTERVALO_MINIMO_MIN * 60_000).toISOString();
   const { data: recentes } = await sb.from("sincronizacoes").select("id").eq("recurso", "dfc").gte("iniciada_em", desde).is("sucesso", null).limit(1);
