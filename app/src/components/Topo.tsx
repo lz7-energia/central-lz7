@@ -18,6 +18,11 @@ export function Topo({ perfil, central = "adm" }: { perfil: Perfil; central?: Ce
         </Link>
         <Nav central={central} />
         <div className="usuario">
+          {central === "adm" && (
+            <form action="/busca" className="topo-busca" role="search">
+              <input type="search" name="q" placeholder="Cliente, projeto, protocolo, placa…" title="Buscar na Central" aria-label="Buscar cliente, projeto, protocolo, placa, colaborador, nota" />
+            </form>
+          )}
           {duas && (
             <Link href="/escolher" className="botao secundario pequeno topo-trocar" title="Trocar de central">
               {central === "obras" ? "↔ Administrativa" : "↔ Obras"}

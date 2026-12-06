@@ -2,25 +2,29 @@ import { NextResponse, type NextRequest } from "next/server";
 import { pessoa } from "@/lib/planner/acesso";
 
 export const dynamic = "force-dynamic";
+import { barraCentral } from "@/lib/barra-central";
 
 // O planner é uma página própria (HTML + CSS + JS do planner-index.html), fora do layout da Central,
 // para manter telas, cores e temas idênticos. Os dados vêm das rotas /planner/api/*.
+const barra = barraCentral("Planner", { href: "/inicio", rotulo: "Início" });
 const VERSAO = "3";
 const HTML = `<!DOCTYPE html>
 <html lang="pt-BR" data-theme="normal">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Planner Eisenhower</title>
+<title>Planner · Central LZ7</title>
 <link rel="icon" href="/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/planner-app/planner.css?v=${VERSAO}">
+${barra.css}
 </head>
 <body>
+${barra.html}
 <div id="app">
   <header class="top">
-    <div class="brand"><a class="back" href="/inicio" title="Voltar para a Central">‹ Central</a>Planner <span>Eisenhower</span></div>
+    <div class="brand">Planner <span>Eisenhower</span></div>
     <div class="top-actions">
       <button id="syncpill" data-action="sync-now" title="Sincronizar com o ClickUp">⟳ ClickUp</button>
       <button class="primary" data-action="new-task">+ Tarefa</button>

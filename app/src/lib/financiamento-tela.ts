@@ -4,7 +4,6 @@ export const TELA = `
 <div class="wrap">
   <header class="app">
     <div class="brand"><h1>Financiamento e confirmação</h1><span class="org">LZ7 Energia</span></div>
-    <a class="voltar-central" href="/inicio" title="Voltar para a Central">‹ Central</a>
   </header>
 <div class="tab" id="tab-financiamento">
   <div class="toolbar">

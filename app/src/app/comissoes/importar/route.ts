@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   if (!t) return paginaAviso("Sessão não encontrada", "Clique em \"Entrar de novo\" e tente outra vez.");
   const central = { url: process.env.NEXT_PUBLIC_SUPABASE_URL, anon: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, token: t.token };
   const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Migrar Comissões LZ7</title><link rel="icon" href="/icon.png">
+<title>Migrar Comissões LZ7 · Central LZ7</title><link rel="icon" href="/icon.png">
 <style>body{font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;color:#14201a;background:#f1f5f2}
 .c{background:#fff;border:1px solid #d8e2db;border-radius:10px;padding:20px;margin-bottom:16px}h1{font-size:1.4rem}label{display:block;font-weight:600;margin:12px 0 4px}
 button{background:#124735;color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:1rem;cursor:pointer}button:disabled{opacity:.5}

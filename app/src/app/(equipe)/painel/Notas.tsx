@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import type { LinhaPainel } from "@/lib/tipos";
 import { moeda, data as fmtData, dataHora } from "@/lib/formato";
 import { nomesDoCliente } from "@/lib/recebiveis";
-import { definirResponsavel, desmarcarNota, marcarNota, mostrarCard, ocultarCard, ocultarObra } from "./acoes";
+import { definirResponsavel, desmarcarNota, marcarNota, mostrarCard, mostrarTodas, ocultarCard, ocultarObra, ocultarTodas } from "./acoes";
 
 export type NotaAEmitir = {
   chave: string; flow_id: string | null; numero: string | null; codigo_projeto: string | null; cliente: string | null;
@@ -12,6 +12,7 @@ export type NotaAEmitir = {
   origem: "flow" | "cronograma" | "sem_pedido"; desde: string; aviso: string | null; dias: number;
 };
 export type ObraOculta = { codigo: string; cliente: string | null; alterado_por: string | null; alterado_em: string };
+type Lote = { linhas: NotaAEmitir[]; em: string | null; por: string | null };
 type Aba = "emitir" | "emitidas" | "ocultos";
 type Periodo = "mes" | "anterior" | "ano" | "todos";
 
@@ -20,7 +21,7 @@ const hoje = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10
 const r = (fn: () => Promise<{ erro?: string }>, set: (e: string | null) => void) => async () => { set(null); const x = await fn(); if (x.erro) set(x.erro); };
 
 export function Notas(p: {
-  aEmitir: NotaAEmitir[]; emitidas: LinhaPainel[]; ocultos: LinhaPainel[]; obrasOcultas: ObraOculta[];
+  aEmitir: NotaAEmitir[]; emitidas: LinhaPainel[]; ocultos: LinhaPainel[]; obrasOcultas: ObraOculta[]; lote: Lote;
   responsavel: string | null; pessoas: { id: string; nome: string }[]; buscaInicial: string;
 }) {
   const [aba, setAba] = useState<Aba>("emitir");
@@ -28,6 +29,7 @@ export function Notas(p: {
   const [periodo, setPeriodo] = useState<Periodo>("mes");
   const [pendente, iniciar] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
+  const [confirmar, setConfirmar] = useState(false);
 
   const bate = (vals: (string | null)[]) => {
     const b = busca.trim().toLowerCase();
@@ -58,7 +60,7 @@ export function Notas(p: {
   const doMes = p.emitidas.filter((l) => dataEmissao(l).startsWith(hoje().slice(0, 7)));
   const parados = p.aEmitir.filter((l) => l.dias >= DIAS_ALERTA).length;
   const comAviso = p.aEmitir.filter((l) => l.origem !== "flow").length;
-  const totalOcultos = p.ocultos.length + p.obrasOcultas.length;
+  const totalOcultos = p.ocultos.length + p.obrasOcultas.length + p.lote.linhas.length;
 
   return (
     <>
@@ -106,6 +108,21 @@ export function Notas(p: {
       </div>
       {erro && <div className="erro">{erro}</div>}
 
+      {aba === "emitir" && p.aEmitir.length > 0 && (
+        <div className="barra-lote">
+          {confirmar ? (
+            <>
+              <span>Ocultar as <b>{p.aEmitir.length}</b> notas da lista? Elas saem daqui, do card da Início e do planner e ficam em <b>Ocultos</b>, de onde podem voltar. Nota nova que aparecer depois volta a contar.</span>
+              <button className="botao pequeno" disabled={pendente} onClick={() => iniciar(async () => { setErro(null); const x = await ocultarTodas(); if (x.erro) setErro(x.erro); setConfirmar(false); })}>
+                {pendente ? "Ocultando…" : "Sim, ocultar todas"}
+              </button>
+              <button className="botao secundario pequeno" disabled={pendente} onClick={() => setConfirmar(false)}>Cancelar</button>
+            </>
+          ) : (
+            <button className="botao secundario pequeno" onClick={() => setConfirmar(true)}>Ocultar todas</button>
+          )}
+        </div>
+      )}
       {aba === "emitir" && <ListaAEmitir linhas={lista} vazio={p.aEmitir.length ? "Nada com essa busca." : "Nenhuma nota a emitir. Tudo em dia."} />}
       {aba === "emitidas" && (
         <>
@@ -120,7 +137,7 @@ export function Notas(p: {
           <ListaEmitidas linhas={emitidas} />
         </>
       )}
-      {aba === "ocultos" && <ListaOcultos linhas={p.ocultos} obras={p.obrasOcultas} />}
+      {aba === "ocultos" && <ListaOcultos linhas={p.ocultos} obras={p.obrasOcultas} lote={p.lote} />}
     </>
   );
 }
@@ -236,11 +253,19 @@ function ListaEmitidas({ linhas }: { linhas: LinhaPainel[] }) {
   );
 }
 
-function ListaOcultos({ linhas, obras }: { linhas: LinhaPainel[]; obras: ObraOculta[] }) {
+function ListaOcultos({ linhas, obras, lote }: { linhas: LinhaPainel[]; obras: ObraOculta[]; lote: Lote }) {
   const [pendente, iniciar] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
-  const vazio = linhas.length + obras.length === 0;
+  const vazio = linhas.length + obras.length + lote.linhas.length === 0;
   return (
+    <>
+    {lote.linhas.length > 0 && (
+      <div className="barra-lote">
+        <span><b>{lote.linhas.length}</b> nota{lote.linhas.length === 1 ? "" : "s"} ocultada{lote.linhas.length === 1 ? "" : "s"} com “Ocultar todas”
+          {lote.por ? ` por ${lote.por}` : ""}{lote.em ? ` em ${dataHora(lote.em)}` : ""} · {moeda(lote.linhas.reduce((s, l) => s + Number(l.valor_total ?? 0), 0))}</span>
+        <button className="botao secundario pequeno" disabled={pendente} onClick={() => iniciar(r(mostrarTodas, setErro))}>{pendente ? "Mostrando…" : "Mostrar todas de novo"}</button>
+      </div>
+    )}
     <div className="tabela-caixa">
       {erro && <div className="erro">{erro}</div>}
       <table>
@@ -257,6 +282,14 @@ function ListaOcultos({ linhas, obras }: { linhas: LinhaPainel[]; obras: ObraOcu
               </td>
             </tr>
           ))}
+          {lote.linhas.map((l) => (
+            <tr key={`lote-${l.chave}`}>
+              <td className="codigo">{l.codigo_projeto ?? (l.numero ? `Pedido ${l.numero}` : "—")}</td>
+              <td>{nomesDoCliente(l).principal} <span className="pequeno mudo">· {moeda(Number(l.valor_total ?? 0))}</span></td>
+              <td className="mudo pequeno">“Ocultar todas”</td>
+              <td></td>
+            </tr>
+          ))}
           {obras.map((o) => (
             <tr key={o.codigo} style={pendente ? { opacity: 0.6 } : undefined}>
               <td className="codigo">{o.codigo}</td>
@@ -270,5 +303,6 @@ function ListaOcultos({ linhas, obras }: { linhas: LinhaPainel[]; obras: ObraOcu
         </tbody>
       </table>
     </div>
+    </>
   );
 }

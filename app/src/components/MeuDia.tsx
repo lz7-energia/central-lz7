@@ -1,6 +1,6 @@
 import type { ItemDia } from "@/lib/meu-dia";
 
-const ICONE = { planner: "☑️", pedido: "📥", "pedidos-novos": "🆕", previsao: "💰", peticao: "📞" } as const;
+const ICONE = { planner: "☑️", pedido: "📥", "pedidos-novos": "🆕", previsao: "💰", peticao: "📞", pagar: "💸", receber: "📅" } as const;
 
 /** Atalho do planner na Início (as duas centrais), com os avisos ainda não lidos. */
 export function AtalhoPlanner({ avisos }: { avisos: { id: number | string; texto: string }[] }) {

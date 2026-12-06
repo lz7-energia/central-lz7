@@ -9,6 +9,7 @@ import { meuDia } from "@/lib/meu-dia";
 import { AtalhoPlanner, MeuDia } from "@/components/MeuDia";
 
 export const metadata: Metadata = { title: "Início" };
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: v >= 1000 ? 0 : 2 });
 export const dynamic = "force-dynamic";
 
 export default async function Inicio() {
@@ -44,6 +45,16 @@ export default async function Inicio() {
               <div className="ca-nome">{a.nome}</div>
               <div className="ca-desc">{a.descricao}</div>
               <div className="ca-numeros">
+                {a.id === "financeiro" && (
+                  <>
+                    <span className={resumo.receberHoje.qtd ? "destaque" : ""} title="Títulos do contas a receber que vencem hoje">
+                      <strong>{brl(resumo.receberHoje.valor)}</strong> vence{resumo.receberHoje.qtd === 1 ? "" : "m"} hoje ({resumo.receberHoje.qtd})
+                    </span>
+                    <span className={resumo.pagarHoje.qtd ? "destaque" : ""} title="Pedidos do portal com valor a pagar até hoje">
+                      <strong>{brl(resumo.pagarHoje.valor)}</strong> a pagar hoje ({resumo.pagarHoje.qtd})
+                    </span>
+                  </>
+                )}
                 {a.id === "fiscal" && (
                   <span className={resumo.prontosFaturar ? "destaque" : ""}>
                     <strong>{resumo.prontosFaturar}</strong> nota{resumo.prontosFaturar === 1 ? "" : "s"} a emitir

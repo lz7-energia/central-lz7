@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { LinkPortalGeral } from "@/components/LinkPortalGeral";
+import { antirroboLigado } from "@/lib/antirrobo";
 import Link from "next/link";
 import { FormResposta } from "./[id]/Formularios";
 import { supabaseUsuario } from "@/lib/supabase/server";
@@ -88,6 +90,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
         </div>
       </div>
 
+      <LinkPortalGeral antirrobo={antirroboLigado()} />
       <div className="filtros">
         <div className="abas" aria-label="Setor">
           <Link href={href(filtros, { setor: undefined })} className={!filtros.setor ? "ativo" : ""}>

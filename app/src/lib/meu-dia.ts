@@ -8,7 +8,7 @@ import { Regras, todayS } from "@/lib/planner/regras";
 import { STATUS_ABERTOS } from "@/lib/tipos";
 
 export type ItemDia = {
-  tipo: "planner" | "pedido" | "pedidos-novos" | "previsao" | "peticao";
+  tipo: "planner" | "pedido" | "pedidos-novos" | "previsao" | "peticao" | "pagar" | "receber";
   titulo: string; detalhe?: string; hora?: string;
   atrasado: boolean; href: string; origem?: { href: string; rotulo: string };
 };
@@ -19,13 +19,20 @@ const br = (d: string) => d.split("-").reverse().join("/");
 export async function meuDia(pessoaId: string, { soPlanner = false } = {}): Promise<ItemDia[]> {
   const sb = await supabaseUsuario();
   const hoje = todayS();
-  const [estado, { data: pedidos }, { data: novos }, { data: previsoes }, { data: pet }] = await Promise.all([
+  const [estado, { data: pedidos }, { data: novos }, { data: previsoes }, { data: pet }, { data: fin }, { data: aPagar }, { data: vencemHoje }] = await Promise.all([
     new DadosPlanner(pessoaId).estado().catch(() => null),
     soPlanner ? { data: [] } : sb.from("pedidos").select("id, protocolo, prazo, status, tipos_pedido(nome)").eq("responsavel_id", pessoaId).in("status", STATUS_ABERTOS).lte("prazo", hoje).order("prazo"),
     soPlanner ? { data: [] } : sb.from("pedidos").select("id", { count: "exact", head: false }).eq("status", "aberto").limit(50),
     soPlanner ? { data: [] } : sb.from("recebiveis").select("flow_id, cliente, cliente_apelido, nome_exibicao, id_cliente, valor_aberto").eq("estado", "vencido").eq("previsao", hoje).limit(30),
     soPlanner ? { data: null } : sb.from("cobranca_peticoes").select("dia, finalizada_em").eq("dia", hoje).maybeSingle(),
+    soPlanner ? { data: null } : sb.from("setores").select("planner_pessoas, planner_todos").eq("id", "financeiro").maybeSingle(),
+    soPlanner ? { data: [] } : sb.from("pedidos_valores").select("valor, prazo").is("pago_em", null).not("status", "in", "(recusado,cancelado,aguardando_aprovacao)").lte("prazo", hoje).limit(500),
+    soPlanner ? { data: [] } : sb.from("recebiveis").select("valor_aberto").eq("estado", "a_vencer").eq("vencimento", hoje).limit(500),
   ]);
+  // Quem cuida do Financeiro (pessoas do planner do setor; se não houver, toda a equipe) vê o resumo do que pagar e receber hoje
+  const pessoasFin = (fin?.planner_pessoas ?? []) as string[];
+  const doFinanceiro = !soPlanner && (fin?.planner_todos || !pessoasFin.length || pessoasFin.includes(pessoaId));
+  const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const itens: ItemDia[] = [];
 
   if (estado) {
@@ -53,6 +60,16 @@ export async function meuDia(pessoaId: string, { soPlanner = false } = {}): Prom
     itens.push({ tipo: "previsao", titulo: `Previsão de pagamento hoje: ${nome}`,
       detalhe: Number(t.valor_aberto || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), atrasado: false,
       href: t.id_cliente ? `/clientes/${encodeURIComponent(t.id_cliente)}` : `/recebiveis?${new URLSearchParams({ aba: "vencidos", busca: nome })}` });
+  }
+  if (doFinanceiro && aPagar?.length) {
+    const atras = aPagar.filter((v) => v.prazo && v.prazo < hoje).length;
+    itens.push({ tipo: "pagar", titulo: `${aPagar.length} valor${aPagar.length === 1 ? "" : "es"} a pagar hoje (pedidos do portal)`,
+      detalhe: `${reais(aPagar.reduce((t, v) => t + Number(v.valor || 0), 0))}${atras ? ` · ${atras} atrasado${atras === 1 ? "" : "s"}` : ""}`,
+      atrasado: atras > 0, href: "/pedidos/valores" });
+  }
+  if (doFinanceiro && vencemHoje?.length) {
+    itens.push({ tipo: "receber", titulo: `${vencemHoje.length} título${vencemHoje.length === 1 ? "" : "s"} a receber vence${vencemHoje.length === 1 ? "" : "m"} hoje`,
+      detalhe: `${reais(vencemHoje.reduce((t, v) => t + Number(v.valor_aberto || 0), 0))} · lembrar os clientes`, atrasado: false, href: "/recebiveis?aba=a_vencer" });
   }
   // Petição inicial de cobrança (Recebíveis): lembrete até ser finalizada no dia (seg–sex)
   const dow = new Date(`${hoje}T12:00:00Z`).getUTCDay();

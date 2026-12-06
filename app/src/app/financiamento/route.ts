@@ -5,12 +5,14 @@ import { perfilAtual } from "@/lib/supabase/server";
 import { TELA } from "@/lib/financiamento-tela";
 
 export const dynamic = "force-dynamic";
+import { barraCentral } from "@/lib/barra-central";
 
 // Página própria (HTML + CSS + JS da plataforma original), fora do layout da Central, para manter telas, regras e cálculos
 // idênticos. O adaptador /fin-app/central-fin.js liga ao Supabase (tabela fin_docs).
 const VERSAO = "3";
 const json = (x: unknown) => JSON.stringify(x).replace(/</g, "\\u003c");
 
+const barra = barraCentral("Financiamento e confirmação", { href: "/area/financeiro", rotulo: "Financeiro" });
 export async function GET(req: Request) {
   const p = await pessoaFin();
   if (!p) {
@@ -38,8 +40,11 @@ export async function GET(req: Request) {
 <style>[hidden]{display:none!important}body{margin:0}
 .voltar-central{margin-left:auto;color:var(--muted);text-decoration:none;font-weight:600;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--surface)}
 .voltar-central:hover{color:var(--accent);border-color:var(--accent)}</style>
+${barra.css}
+<style>.barra-central{margin:-20px calc(-1 * max(16px,env(safe-area-inset-right,0px))) 20px calc(-1 * max(16px,env(safe-area-inset-left,0px)))}</style>
 </head>
 <body>
+${barra.html}
 ${TELA}
 <script src="/colab-app/vendor/xlsx.full.min.js"></script>
 <script src="/colab-app/vendor/supabase.js"></script>

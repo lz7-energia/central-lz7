@@ -1,12 +1,13 @@
 "use client";
 
-import { Fragment, useMemo, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
 import { BotaoTarefa } from "@/components/BotaoTarefa";
 import {
-  FAIXAS, GRUPOS, ORDEM_GRUPOS, faixaDe, limitesDoPeriodo, nomesDoCliente,
+  FAIXAS, GRUPOS, ORDEM_GRUPOS, faixaDe, limitesDoPeriodo, mensagemCobranca, nomesDoCliente,
   type Atualizacao, type EstadoPeticao, type FaixaId, type Grupo, type Interacao, type Periodo, type Recebivel, type Situacao,
 } from "@/lib/recebiveis";
 import { data as fmtData, dataHora, moeda } from "@/lib/formato";
+import { linkWhats } from "@/lib/whats";
 import {
   alterarSituacao, concluirAtualizacao, criarSituacao, darBaixa, desfazerBaixa, editarNome, excluirTitulo, finalizarPeticao, iniciarPeticao,
   marcarFinanciamento, marcarVisto, restaurarTitulo, salvarCobranca,
@@ -68,9 +69,10 @@ function tarefaDoTitulo(t: Recebivel, aba: Aba) {
 const SEM_INTERACAO = [0, 3, 7, 15, 30] as const;
 const diaSP = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(iso));
 
-export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaInicial, buscaInicial, peticao, interacoes, soPeticaoInicial }: {
+export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaInicial, buscaInicial, peticao, interacoes, soPeticaoInicial, telefones, fimDeSemana }: {
   titulos: Recebivel[]; historico: Atualizacao[]; situacoes: Situacao[]; podeEditar: boolean; hoje: string;
   abaInicial?: Aba; buscaInicial?: string; peticao: EstadoPeticao; interacoes: Record<string, Interacao>; soPeticaoInicial?: boolean;
+  telefones: Record<string, string>; fimDeSemana: boolean;
 }) {
   const [aba, setAba] = useState<Aba>(abaInicial ?? "vencidos");
   const [busca, setBusca] = useState(buscaInicial ?? "");
@@ -167,11 +169,11 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
   );
   const abrir = (id: string, modo: Modo) => setEditando(editando?.id === id && editando.modo === modo ? null : { id, modo });
   const rapido = (fn: () => Promise<{ erro?: string }>) => iniciar(async () => { await fn(); });
-  const colunas = aba === "vencidos" ? 8 : 6;
+  const colunas = aba === "vencidos" || aba === "recebidos" ? 5 : 4;
 
   return (
     <>
-      <PainelPeticao peticao={peticao} hoje={hoje} podeEditar={podeEditar} soPeticao={soPeticao}
+      <PainelPeticao peticao={peticao} hoje={hoje} podeEditar={podeEditar} soPeticao={soPeticao} fimDeSemana={fimDeSemana}
         verLista={() => { trocarAba("vencidos"); setSoPeticao(true); setOrdem({ col: "interacao", dir: 1 }); }} />
       <div className="resumo">
         <div className={`indicador${vencidos.length ? " destaque" : ""}`}>
@@ -299,13 +301,12 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
           <thead>
             <tr>
               <Cab col="cliente">Cliente</Cab>
-              <Cab col="vencimento">Vencimento</Cab>
+              {aba !== "vencidos" && <Cab col="vencimento">Vencimento</Cab>}
               {aba === "vencidos" && <Cab col="atraso">Atraso · previsão</Cab>}
               {aba === "a_vencer" && <th>Vence em</th>}
               <Cab col="valor">{aba === "recebidos" ? "Recebido" : "Em aberto"}</Cab>
               {aba === "recebidos" && <Cab col="recebido">Recebido em</Cab>}
-              {aba === "vencidos" && <th>Cobrança</th>}
-              {aba === "vencidos" && <th>Motivo</th>}
+              {aba === "vencidos" && <th>Cobrança · motivo</th>}
               {aba === "vencidos" && <Cab col="interacao">Última interação</Cab>}
               {(aba === "recebidos" || aba === "excluidos") && <th>Observação</th>}
               {podeEditar && <th></th>}
@@ -325,10 +326,11 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
               <Fragment key={t.flow_id}>
                 <tr>
                   <td><NomeCliente t={t} />{t.financiamento && (aba === "vencidos" || aba === "a_vencer") && <div><span className="etiqueta cinza" title="Fora da régua de cobrança">Pago por financiamento</span></div>}</td>
-                  <td>{fmtData(t.vencimento)}</td>
+                  {aba !== "vencidos" && <td>{fmtData(t.vencimento)}</td>}
                   {aba === "vencidos" && (
                     <td style={{ whiteSpace: "nowrap" }}>
                       <span className="atrasado">{t.dias_atraso} dia{t.dias_atraso === 1 ? "" : "s"}</span>
+                      <div className="pequeno mudo">venceu {fmtData(t.vencimento)}</div>
                       <div className={`pequeno ${t.previsao ? (t.previsao < hoje ? "atrasado" : "") : "mudo"}`}>
                         {t.previsao ? `Previsão ${fmtData(t.previsao)}` : "Sem previsão"}
                       </div>
@@ -342,13 +344,11 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
                   <td>{moeda(aba === "recebidos" ? t.valor_recebido : aba === "excluidos" ? t.valor : t.valor_aberto)}</td>
                   {aba === "recebidos" && <td>{fmtData(t.recebido_em)}</td>}
                   {aba === "vencidos" && (
-                    <td><span className={`etiqueta ${GRUPOS[grupoDe(t)].etiqueta}`}>{rotuloDe(t.cobranca_situacao)}</span></td>
-                  )}
-                  {aba === "vencidos" && (
                     <td className="col-motivo">
+                      <span className={`etiqueta ${GRUPOS[grupoDe(t)].etiqueta}`}>{rotuloDe(t.cobranca_situacao)}</span>
                       {t.motivo
                         ? <div className="motivo-cel" title={t.motivo} onClick={(e) => e.currentTarget.classList.toggle("aberto")}>{t.motivo}</div>
-                        : <span className="mudo">—</span>}
+                        : null}
                       {t.alterado_por && <div className="pequeno mudo" style={{ whiteSpace: "nowrap" }}>{t.alterado_por.split(" ")[0]} · {dataHora(t.alterado_em)}</div>}
                     </td>
                   )}
@@ -380,24 +380,34 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
                     <td className="acoes-linha">
                       {aba === "vencidos" && <button className="botao secundario pequeno" onClick={() => abrir(t.flow_id, "cobranca")}>Atualizar</button>}
                       {(aba === "vencidos" || aba === "a_vencer") && (
-                        <>
-                          <button className="link-acao" onClick={() => abrir(t.flow_id, "baixa")}>Dar baixa</button>
-                          <button className="link-acao" onClick={() => abrir(t.flow_id, "excluir")}>Excluir</button>
-                          <button className="link-acao" title="Parcela paga por financiamento"
-                            onClick={() => rapido(() => marcarFinanciamento(t.flow_id, !t.financiamento))}>
-                            {t.financiamento ? "Tirar do financiamento" : "Pago por financiamento"}
-                          </button>
-                        </>
+                        <a className="botao-whats" target="_blank" rel="noopener noreferrer"
+                          href={linkWhats(t.id_cliente ? telefones[t.id_cliente] : null, mensagemCobranca(t))}
+                          title={t.id_cliente && telefones[t.id_cliente] ? "Abre o WhatsApp do cliente com a mensagem pronta e marca “visto hoje”" : "Cliente sem telefone no Flow: o WhatsApp abre para você escolher o contato"}
+                          onClick={() => { if (aba === "vencidos" && diasSem(t) !== 0) rapido(() => marcarVisto([t.flow_id])); }}>
+                          WhatsApp
+                        </a>
                       )}
                       {aba === "recebidos" && t.baixa_manual && (
                         <button className="link-acao" onClick={() => rapido(() => desfazerBaixa(t.flow_id))}>Desfazer baixa</button>
                       )}
-                      {aba === "recebidos" && <button className="link-acao" onClick={() => abrir(t.flow_id, "excluir")}>Excluir</button>}
                       {aba === "excluidos" && (
                         <button className="botao secundario pequeno" onClick={() => rapido(() => restaurarTitulo(t.flow_id))}>Restaurar</button>
                       )}
-                      {aba !== "excluidos" && <button className="link-acao" onClick={() => abrir(t.flow_id, "nome")}>Editar nome</button>}
-                      {aba !== "excluidos" && <BotaoTarefa {...tarefaDoTitulo(t, aba)} />}
+                      {aba !== "excluidos" && (
+                        <MenuMais>
+                            {(aba === "vencidos" || aba === "a_vencer") && (
+                              <>
+                                <button onClick={() => abrir(t.flow_id, "baixa")}>Dar baixa</button>
+                                <button onClick={() => rapido(() => marcarFinanciamento(t.flow_id, !t.financiamento))}>
+                                  {t.financiamento ? "Tirar do financiamento" : "Pago por financiamento"}
+                                </button>
+                              </>
+                            )}
+                            <button onClick={() => abrir(t.flow_id, "nome")}>Editar nome</button>
+                            <BotaoTarefa {...tarefaDoTitulo(t, aba)} className="" />
+                            <button onClick={() => abrir(t.flow_id, "excluir")}>Excluir</button>
+                          </MenuMais>
+                      )}
                     </td>
                   )}
                 </tr>
@@ -979,6 +989,32 @@ function GerenciarSituacoes({ situacoes }: { situacoes: Situacao[] }) {
   );
 }
 
+/* ---------- menu "⋯" das ações da linha (fixo na tela, para não ser cortado pela rolagem da tabela) ---------- */
+function MenuMais({ children }: { children: React.ReactNode }) {
+  const [pos, setPos] = useState<React.CSSProperties | null>(null);
+  useEffect(() => {
+    if (!pos) return;
+    const fechar = () => setPos(null);
+    const fora = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".menu-mais")) fechar(); };
+    window.addEventListener("scroll", fechar, true); window.addEventListener("resize", fechar); document.addEventListener("mousedown", fora);
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") fechar(); };
+    document.addEventListener("keydown", tecla);
+    return () => { window.removeEventListener("scroll", fechar, true); window.removeEventListener("resize", fechar); document.removeEventListener("mousedown", fora); document.removeEventListener("keydown", tecla); };
+  }, [pos]);
+  return (
+    <span className="menu-mais">
+      <button type="button" className="menu-mais-botao" aria-label="Mais ações" title="Mais ações" aria-expanded={!!pos}
+        onClick={(e) => {
+          if (pos) return setPos(null);
+          const r = e.currentTarget.getBoundingClientRect();
+          const acima = window.innerHeight - r.bottom < 230;
+          setPos({ position: "fixed", right: Math.max(8, window.innerWidth - r.right), ...(acima ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
+        }}>⋯</button>
+      {pos && <div className="menu-mais-lista" style={pos} onClick={(e) => { if ((e.target as HTMLElement).closest("button")) setPos(null); }}>{children}</div>}
+    </span>
+  );
+}
+
 /* ---------- Petição inicial de cobrança ---------- */
 function CelulaInteracao({ i, dias, naPeticao }: { i?: Interacao; dias: number | null; naPeticao: boolean }) {
   if (dias === 0) return <span className="etiqueta verde">✓ Hoje{i?.por ? ` · ${i.por.split(" ")[0]}` : ""}</span>;
@@ -993,8 +1029,8 @@ function CelulaInteracao({ i, dias, naPeticao }: { i?: Interacao; dias: number |
 
 const diaBr = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" });
 
-function PainelPeticao({ peticao, hoje, podeEditar, soPeticao, verLista }: {
-  peticao: EstadoPeticao; hoje: string; podeEditar: boolean; soPeticao: boolean; verLista: () => void;
+function PainelPeticao({ peticao, hoje, podeEditar, soPeticao, verLista, fimDeSemana }: {
+  peticao: EstadoPeticao; hoje: string; podeEditar: boolean; soPeticao: boolean; verLista: () => void; fimDeSemana: boolean;
 }) {
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, iniciar] = useTransition();
@@ -1002,6 +1038,7 @@ function PainelPeticao({ peticao, hoje, podeEditar, soPeticao, verLista }: {
   const total = ids.length, feitos = ids.filter((k) => peticao.lista[k]).length, faltam = total - feitos;
   const p = peticao.hoje;
   const rodar = (fn: () => Promise<{ erro?: string }>) => iniciar(async () => { setErro(null); const r = await fn(); if (r.erro) setErro(r.erro); });
+  if (fimDeSemana) return <p className="pequeno mudo peticao-fds">Petição inicial de cobrança: só de segunda a sexta. A próxima é na segunda-feira.</p>;
   return (
     <section className={`peticao${p?.finalizada_em ? " ok" : p ? " andamento" : ""}`}>
       {peticao.anterior && (

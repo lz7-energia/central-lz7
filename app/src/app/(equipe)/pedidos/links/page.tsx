@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { LinkPortalGeral } from "@/components/LinkPortalGeral";
+import { antirroboLigado } from "@/lib/antirrobo";
 import Link from "next/link";
 import { supabaseUsuario } from "@/lib/supabase/server";
 import { dataHora } from "@/lib/formato";
@@ -44,6 +46,7 @@ export default async function LinksPortal({ searchParams }: { searchParams: Prom
           <p className="sub">Cada pessoa tem um link só dela, sem senha: vê os pedidos que fez e, se for coordenadora de setor, valida os pedidos de compra e serviço da equipe dela. Mande por WhatsApp uma vez; ela guarda.</p>
         </div>
       </div>
+      <LinkPortalGeral antirrobo={antirroboLigado()} />
       <div className="filtros">
         <div className="abas">
           <Link href="/pedidos/links" className={!soGestores ? "ativo" : ""}>Todos</Link>

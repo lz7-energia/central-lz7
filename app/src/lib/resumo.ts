@@ -5,13 +5,18 @@ import { hojeSP } from "@/lib/formato";
 
 export type ResumoSetor = { abertos: number; atrasados: number };
 
-/** Pedidos em aberto e atrasados por setor, e notas a emitir. */
+export type Soma = { qtd: number; valor: number };
+const somar = (l: { v: number | string | null }[] | null): Soma => ({ qtd: l?.length ?? 0, valor: (l ?? []).reduce((t, x) => t + Number(x.v || 0), 0) });
+
+/** Pedidos em aberto e atrasados por setor, notas a emitir e, para o Financeiro, o que vence e o que há para pagar hoje. */
 export async function resumoDasAreas() {
   const sb = await supabaseUsuario();
   const hoje = hojeSP();
-  const [{ data: pedidos }, { count: prontos }] = await Promise.all([
+  const [{ data: pedidos }, { count: prontos }, { data: receber }, { data: pagar }] = await Promise.all([
     sb.from("pedidos").select("setor_id, prazo").in("status", STATUS_ABERTOS),
     sb.from("notas_a_emitir").select("chave", { count: "exact", head: true }),
+    sb.from("recebiveis").select("v:valor_aberto").eq("estado", "a_vencer").eq("vencimento", hoje).limit(1000),
+    sb.from("pedidos_valores").select("v:valor").is("pago_em", null).not("status", "in", "(recusado,cancelado,aguardando_aprovacao)").lte("prazo", hoje).limit(1000),
   ]);
   const setores: Record<string, ResumoSetor> = {};
   for (const p of pedidos ?? []) {
@@ -19,7 +24,7 @@ export async function resumoDasAreas() {
     s.abertos++;
     if (p.prazo && p.prazo < hoje) s.atrasados++;
   }
-  return { setores, prontosFaturar: prontos ?? 0 };
+  return { setores, prontosFaturar: prontos ?? 0, receberHoje: somar(receber), pagarHoje: somar(pagar) };
 }
 
 /** Bom dia / Boa tarde / Boa noite pelo horário de Brasília. */

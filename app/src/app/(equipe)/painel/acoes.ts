@@ -63,3 +63,29 @@ export async function definirResponsavel(id: string | null): Promise<R> {
   revalidatePath("/painel");
   return { ok: true };
 }
+
+/** "Ocultar todas": tira da lista (e do card da Início e do planner) tudo o que está a emitir agora. Nota nova volta a contar. */
+export async function ocultarTodas(): Promise<R & { n?: number }> {
+  const perfil = await perfilAtual();
+  if (!perfil) return { erro: "Sessão expirada. Entre de novo." };
+  const sb = await supabaseUsuario();
+  const { data, error } = await sb.rpc("notas_ocultar_todas");
+  if (error) return { erro: "Não foi possível ocultar. Tente de novo." };
+  await refletirNotasDepois();
+  revalidatePath("/painel");
+  revalidatePath("/");
+  return { ok: true, n: Number(data ?? 0) };
+}
+
+/** Desfaz o "Ocultar todas": as notas ocultadas em lote voltam para a lista. */
+export async function mostrarTodas(): Promise<R> {
+  const perfil = await perfilAtual();
+  if (!perfil) return { erro: "Sessão expirada. Entre de novo." };
+  const sb = await supabaseUsuario();
+  const { error } = await sb.rpc("notas_mostrar_todas");
+  if (error) return { erro: "Não foi possível mostrar de novo. Tente de novo." };
+  await refletirNotasDepois();
+  revalidatePath("/painel");
+  revalidatePath("/");
+  return { ok: true };
+}

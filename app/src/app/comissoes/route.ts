@@ -4,6 +4,7 @@ import { pessoaCom } from "@/lib/comissoes";
 import { perfilAtual } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+import { barraCentral } from "@/lib/barra-central";
 
 // Página própria com o CSS e o JS da plataforma Comissões LZ7 (sem mudar regras, cálculos nem recibos), fora do layout
 // da Central. As bibliotecas vêm de /colab-app/vendor (mesmas versões do CDN original) e o adaptador
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 const VERSAO = "4";
 const json = (x: unknown) => JSON.stringify(x).replace(/</g, "\\u003c");
 
+const barra = barraCentral("Comissões", { href: "/area/rh", rotulo: "RH" });
 export async function GET(req: Request) {
   const p = await pessoaCom();
   if (!p) {
@@ -28,7 +30,7 @@ export async function GET(req: Request) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Comissões LZ7 · Central LZ7</title>
+<title>Comissões · Central LZ7</title>
 <link rel="icon" href="/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,9 +38,13 @@ export async function GET(req: Request) {
 <link rel="stylesheet" href="/com-app/comissoes.css?v=${VERSAO}">
 <style>.voltar-central{display:block;margin:10px 14px 0;padding:6px 10px;border:1px solid var(--linha);border-radius:8px;color:var(--tinta-2);text-decoration:none;font-weight:600;font-size:12.5px;text-align:center}
 .voltar-central:hover{color:var(--acento);border-color:var(--acento)}
-.conferir-folha{margin-top:6px;font-weight:500}</style>
+.conferir-folha{margin-top:6px;font-weight:500}
+.voltar-central:not(.conferir-folha){display:none}
+.lateral{height:calc(100vh - 52px)}</style>
+${barra.css}
 </head>
 <body>
+${barra.html}
 <div id="app"></div>
 <div id="camada"></div>
 <div id="avisos" aria-live="polite"></div>
