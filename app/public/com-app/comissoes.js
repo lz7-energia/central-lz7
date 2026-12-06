@@ -1450,11 +1450,13 @@ async function reabrirApuracao(comp, justificativa) {
 // Lançamentos do mês (fechamento da folha): somam ou descontam do valor a pagar e saem no recibo. A taxa da cooperativa não incide sobre eles.
 const TIPOS_LANC = {
   bonus: { rotulo: 'Bônus extra', sinal: 1, dica: 'prêmio, campanha, meta especial' },
-  reembolso: { rotulo: 'Reembolso', sinal: 1, dica: 'combustível, viagem, despesa com comprovante' },
-  credito: { rotulo: 'Outro crédito', sinal: 1, dica: 'qualquer outro valor a receber' },
+  reembolso: { rotulo: 'Reembolso', sinal: 1, dica: 'combustível, viagem, despesa com comprovante', antigo: true },
+  credito: { rotulo: 'Outro crédito', sinal: 1, dica: 'qualquer outro valor a receber', antigo: true },
   ajuste: { rotulo: 'Ajuste', sinal: 0, dica: 'positivo soma, negativo desconta' },
-  desconto: { rotulo: 'Desconto', sinal: -1, dica: 'multa, adiantamento, avaria' },
+  desconto: { rotulo: 'Desconto', sinal: -1, dica: 'estorno de venda, ajuste de comissão' },
 };
+// Central (06/12/2026): reembolso, ajuda de custo e outros créditos são lançados na folha (Colaboradores); aqui ficam só
+// bônus, ajuste e desconto ligados às vendas. Os tipos antigos continuam aparecendo nos lançamentos já feitos.
 const rotuloLanc = (x) => TIPOS_LANC[x?.tipo || 'ajuste']?.rotulo || 'Ajuste';
 function valorLanc(tipo, v) {
   let valor = Number(v);
@@ -1467,6 +1469,7 @@ async function lancar(dados) {
   const comp = validarCompetencia(dados.competencia);
   if (mesFechado(comp)) falha('Competência fechada. Faça o lançamento em uma competência aberta.');
   const tipo = TIPOS_LANC[dados.tipo] ? dados.tipo : 'ajuste';
+  if (TIPOS_LANC[tipo].antigo) falha('Reembolso, ajuda de custo e outros créditos agora são lançados na folha (Colaboradores → Folha). Aqui ficam só bônus, ajuste e desconto.'); // Central
   const valor = valorLanc(tipo, dados.valor);
   const motivo = String(dados.motivo || '').trim();
   if (motivo.length < 3) falha('Informe a descrição do lançamento.');
@@ -2540,7 +2543,7 @@ function gerarPdfFechamento(id) {
   ], colunas: { 0: { cellWidth: 36, textColor: CINZA } } });
   y = secaoPdf(doc, y, 'Demonstrativo');
   y = demonstrativoPdf(doc, y, l, [['(−) Pagamentos de comissão registrados até agora', -f.pago_ate_agora], ['Saldo de comissão a pagar nesta posição', l.a_pagar - f.pago_ate_agora, true]]);
-  if (l.salario_base !== undefined) {
+  if (false && l.salario_base !== undefined) { // Central: salário e benefícios ficam só na folha (06/12/2026)
     y = secaoPdf(doc, y, 'Remuneração do mês — salário, benefícios, comissão e bônus');
     y = quadroRemuneracaoPdf(doc, y, l, { beneficios: f.beneficios || beneficiosDoCargo(l.cargo_id), salario: l.salario_base, noRecibo: false });
     y = tabelaPdf(doc, y - 3, { body: [[{ content: 'Total em dinheiro (salário + remuneração variável líquida)', styles: { fontStyle: 'bold' } }, { content: brl(l.salario_base + l.a_pagar), styles: { fontStyle: 'bold' } }]], colunas: { 1: { halign: 'right', cellWidth: 38 } } });
@@ -2559,11 +2562,11 @@ const csvTxt = (v) => { const s = v === null || v === undefined ? '' : String(v)
 function csvApuracao(ap) {
   const L = [];
   L.push(['Competência', 'Tipo', 'Colaborador', 'Unidade', 'Gestor', 'Cargo', 'Vendas', 'Vendas da base', 'Pedidos', '% aplicado', 'Comissão', 'Bônus', 'Variável bruto', 'Taxa cooperativa',
-    'Ajustes', 'Descontos', 'Comissão a pagar', 'Salário base', 'Total do mês', 'Pago', 'Saldo', 'Meta', 'Atingimento %', 'Bandeira ao fechar'].join(';'));
+    'Ajustes', 'Descontos', 'Comissão a pagar', 'Pago', 'Saldo', 'Meta', 'Atingimento %', 'Bandeira ao fechar'].join(';'));
   for (const v of ap.vendedores) {
     L.push([ap.competencia, v.tipo === 'gestor' ? 'Gestor' : 'Vendedor', v.nome, v.unidade, v.responsavel_da_unidade ? '(responsável)' : v.gestor, v.cargo, csvNum(v.total), v.tipo === 'gestor' ? csvNum(v.base_total) : '',
       v.qtd_pedidos, csvNum(v.percentual), csvNum(v.comissao), csvNum(v.bonus), csvNum(v.variavel_bruto), csvNum(v.taxa_cooperativa), csvNum(v.ajustes), csvNum(v.descontos),
-      csvNum(v.a_pagar), csvNum(v.salario_base), csvNum(v.total_mes), csvNum(v.pago), csvNum(v.saldo), csvNum(v.meta), csvNum(v.atingimento), v.bandeira || ''].map(csvTxt).join(';'));
+      csvNum(v.a_pagar), csvNum(v.pago), csvNum(v.saldo), csvNum(v.meta), csvNum(v.atingimento), v.bandeira || ''].map(csvTxt).join(';'));
   }
   L.push('');
   L.push(['Pedido', 'Colaborador', 'Projeto', 'Código cliente', 'Cliente', 'Emissão', 'Aprovação', 'Valor na planilha', 'Valor considerado', 'Justificativa do valor', '% comissão', 'Comissão da venda'].join(';'));
@@ -2612,7 +2615,7 @@ function telaApuracao(alvo) {
       <div class="kpi"><small>Comissão + bônus</small><b>${brlCurto(t.variavel_bruto)}</b><div class="sub">${brl(t.comissao)} + ${brl(t.bonus)}</div></div>
       <div class="kpi"><small>Taxa cooperativa · descontos</small><b>${brlCurto(t.taxa_cooperativa + (t.descontos || 0))}</b><div class="sub">${brl(t.taxa_cooperativa)} · ${brl(t.descontos || 0)}</div></div>
       <div class="kpi"><small>Comissão a pagar</small><b>${brlCurto(t.a_pagar)}</b><div class="sub">${t.ajustes ? `inclui lançamentos de ${brl(t.ajustes)}` : 'líquido de taxa e descontos'}</div></div>
-      <div class="kpi"><small>Salários + comissão</small><b>${brlCurto(t.total_mes)}</b><div class="sub">salários ${brl(t.salarios)}</div></div>
+      ${/* Central: salário e benefícios ficam só na folha (decisão de 06/12/2026) */''}
       ${filtrada ? '' : `<div class="kpi"><small>Pendente de pagamento</small><b class="${t.saldo_pendente ? 'tom-amarela' : ''}">${brlCurto(t.saldo_pendente)}</b><div class="sub">${t.pendentes} colaborador(es) · pago ${brl(t.pago)}</div></div>
       <div class="kpi"><small>Bandeiras ao fechar</small><b>${t.bandeiras.amarela + t.bandeiras.vermelha}</b><div class="sub">${t.bandeiras.amarela} amarela · ${t.bandeiras.vermelha} vermelha</div></div>`}
       <div class="kpi"><small>Sem vendedor atribuído</small><b class="${t.nao_atribuido ? 'tom-vermelha' : ''}">${brlCurto(t.nao_atribuido)}</b><div class="sub">fora da apuração</div></div>
@@ -2694,20 +2697,19 @@ function celulaNome(v) {
     ${parc.length ? ` <span class="chip">parcial ${data(parc[parc.length - 1].data_corte).slice(0, 5)}</span>` : ''}${SUB(esc(v.cargo || 'sem cargo'))}</td>`;
 }
 function celulasFinais(v, filtrada) {
-  const a = `<td class="n"><b>${brl(v.a_pagar)}</b>${v.descontos ? SUB(`<span class="tom-vermelha">descontos −${brl(v.descontos)}</span>`) : ''}${v.ajustes ? SUB(`lançamentos ${brl(v.ajustes)}`) : ''}</td>
-    <td class="n">${brl(v.total_mes)}${SUB(`salário ${brl(v.salario_base)}${v.salario_personalizado ? '*' : ''}`)}</td>`;
+  const a = `<td class="n"><b>${brl(v.a_pagar)}</b>${v.descontos ? SUB(`<span class="tom-vermelha">descontos −${brl(v.descontos)}</span>`) : ''}${v.ajustes ? SUB(`lançamentos ${brl(v.ajustes)}`) : ''}</td>`; // Central: sem "Total do mês" (salário fica na folha)
   if (filtrada) return a;
   return `${a}<td class="nowrap">${chipSituacao(v.situacao_pagamento)}${v.saldo > 0.005 ? ' <button class="btn pequeno" data-pagar>Pagar</button>' : ''}${v.pago ? SUB(`pago ${brl(v.pago)}${Math.abs(v.saldo) >= 0.01 ? ` · saldo ${brl(v.saldo)}` : ''}`) : ''}</td>`;
 }
 function rodapeTab(lista, filtrada, antes) {
   const soma = (k) => lista.reduce((s, v) => s + (v[k] || 0), 0);
-  return `<tfoot><tr>${antes}<td class="n">${brl(soma('a_pagar'))}</td><td class="n">${brl(soma('total_mes'))}${SUB(`salários ${brl(soma('salario_base'))}`)}</td>${filtrada ? '' : `<td>${SUB(`pago ${brl(soma('pago'))}<br>saldo ${brl(soma('saldo'))}`)}</td>`}</tr></tfoot>`;
+  return `<tfoot><tr>${antes}<td class="n">${brl(soma('a_pagar'))}</td>${filtrada ? '' : `<td>${SUB(`pago ${brl(soma('pago'))}<br>saldo ${brl(soma('saldo'))}`)}</td>`}</tr></tfoot>`;
 }
 function tabelaVendedores(lista, filtrada) {
   if (!lista.length) return '<div class="vazio">Nenhum vendedor neste filtro. Cadastre vendedores em <a href="#vendedores" data-ir="vendedores">Vendedores</a>.</div>';
   const soma = (k) => lista.reduce((s, v) => s + (v[k] || 0), 0);
   return `<table class="tabela"><thead><tr><th>Vendedor</th><th>Unidade / gestor</th><th class="n">Vendas</th><th>Meta e bandeira</th><th class="n">Faixa</th>
-    <th class="n">Comissão a pagar</th><th class="n" title="Salário base + comissão a pagar">Total do mês</th>${filtrada ? '' : '<th>Pagamento da comissão</th>'}</tr></thead>
+    <th class="n">Comissão a pagar</th>${filtrada ? '' : '<th>Pagamento da comissão</th>'}</tr></thead>
     <tbody>${lista.map((v) => `<tr class="clicavel" data-pessoa="${esc(v.pessoa_id)}">${celulaNome(v)}
       <td>${esc(v.unidade || '—')}${SUB(v.responsavel_da_unidade ? 'responsável da unidade' : esc(v.gestor || 'sem gestor'))}</td>
       <td class="n">${brl(v.total)}${SUB(`${v.qtd_pedidos} pedido${v.qtd_pedidos === 1 ? '' : 's'}`)}</td>
@@ -2751,7 +2753,8 @@ function detalhe(ap, v) {
     corpo: `
       ${filtrada ? `<div class="alerta info">Visão filtrada de ${data(ap.filtro.de)} a ${data(ap.filtro.ate)}. Para fechar, emitir recibo ou pagar, limpe o filtro de dias.</div>` : `<div class="acoes-linha">
         ${podeFecharInd ? `<button class="btn" data-acao="fechar">${ICONES.cadeado}Fechar mês do colaborador</button>` : ''}
-        <button class="btn" data-acao="recibo">${ICONES.doc}Gerar recibo</button><button class="btn primario" data-acao="pagar">Registrar pagamento</button></div>`}
+        <button class="btn" data-acao="recibo">${ICONES.doc}Gerar recibo</button><button class="btn primario" data-acao="pagar">Registrar pagamento</button>
+        ${S.pessoas.get(v.pessoa_id)?.colab_id ? `<a class="btn" href="/colaboradores#colab=${encodeURIComponent(S.pessoas.get(v.pessoa_id).colab_id)}" style="text-decoration:none">Ver na folha ↗</a>` : ''}</div>`}${/* Central: link para a ficha na folha */''}
       ${v.fechamento_definitivo ? `<div class="alerta info">Mês deste colaborador fechado em definitivo com corte em ${data(v.fechamento_definitivo.data_corte)}. Os valores abaixo estão congelados.</div>` : ''}
       <div class="secao">Situação de pagamento</div>
       <table class="conta"><tr><td>Comissão líquida a pagar${v.parcial ? ` (até ${data(v.data_corte)})` : ''}</td><td>${brl(v.a_pagar)}</td></tr>
@@ -2774,9 +2777,7 @@ function detalhe(ap, v) {
         <tr><td>${S.pessoas.get(v.pessoa_id)?.isento_cooperativa ? 'Taxa da cooperativa — <b>não se aplica</b> (sem cooperativa no cadastro)' : `Taxa da cooperativa (${pct(r?.taxa_cooperativa || 0)} sobre a comissão)`}</td><td>${brl(-v.taxa_cooperativa)}</td></tr>
         ${v.lancamentos.map((l) => `<tr><td><b>${esc(rotuloLanc(l))}</b>: ${esc(l.motivo)} <span class="fraco">(${esc(quem(l.autor))})</span>
           ${aberta && !v.fechamento_definitivo && !filtrada ? `<button class="btn-link ml6" data-excluir-lanc="${esc(l.id)}">excluir</button>` : ''}</td><td>${brl(l.valor)}</td></tr>`).join('')}
-        <tr class="total"><td>Comissão a pagar</td><td>${brl(v.a_pagar)}</td></tr>
-        <tr><td>Salário base${v.salario_personalizado ? ' (definido no cadastro)' : ' (do cargo)'}</td><td>${brl(v.salario_base)}</td></tr>
-        <tr class="total"><td>Total do mês (salário + comissão)</td><td>${brl(v.total_mes)}</td></tr></table>
+        <tr class="total"><td>Comissão a pagar</td><td>${brl(v.a_pagar)}</td></tr></table>
       <div class="secao">Fechamentos do colaborador</div>
       ${fechamentos.length ? `<table class="lista-docs">${fechamentos.map((f) => `<tr class="${f.cancelado_em ? 'cancelado' : ''}">
         <td>${f.definitivo ? '<b>Definitivo</b>' : 'Parcial'} · corte ${data(f.data_corte)}</td><td>${esc(quem(f.fechado_por))} · ${dataHora(f.fechado_em)}</td><td class="n">${brl(f.a_pagar)}</td>
@@ -2869,6 +2870,8 @@ function reciboModal(ap, v, { fechamentoId = null, reciboId = null } = {}) {
   let base = null; let erroBase = null;
   const pes = S.pessoas.get(v.pessoa_id);
   const salCad = v.salario_base;
+  // Central: recibo novo sai só com a comissão; só recibo antigo que já tinha salário/benefícios mostra essas linhas
+  const temCompsAntigos = !!existente && (Array.isArray(existente.dados?.edicao?.componentes) ? existente.dados.edicao.componentes.length > 0 : true);
   const n = (x) => (x === null || x === undefined ? '' : x);
   const mostrar = { ...MOSTRAR_RECIBO, ...(ed0.mostrar || {}) };
   const marca = (k, rot) => `<label class="marcar"><input type="checkbox" data-mostrar="${k}" id="re-m-${k}" ${mostrar[k] ? 'checked' : ''}> ${rot}</label>`;
@@ -2880,13 +2883,11 @@ function reciboModal(ap, v, { fechamentoId = null, reciboId = null } = {}) {
         <p class="intro">${existente ? `Emitido em ${data(existente.emitido_em)}${pago ? ' · <b>pago</b> (valor travado)' : ''}${cancelado ? ' · <b class="tom-vermelha">cancelado</b>' : ''}. As alterações mudam só o que aparece no documento; a comissão calculada não muda.`
           : fech ? `Com base no fechamento ${fech.definitivo ? 'definitivo' : 'parcial'} de ${data(fech.data_corte)}.` : `Com base na posição de ${esc(nomeMes(ap.competencia))} na data do recibo${ap.status === 'fechada' ? ' (mês fechado)' : ''}.`}</p>
         <div class="re-resumo"><table class="conta">
-          <tr><td>Salário base <span class="fraco">(${v.salario_personalizado ? 'cadastro' : 'cargo'})</span></td><td>${brl(salCad)}</td></tr>
           <tr><td>Comissão a pagar no mês</td><td>${brl(v.a_pagar)}</td></tr>
-          <tr><td>Já pago · saldo</td><td>${brl(v.pago)} · <b>${brl(v.saldo)}</b></td></tr>
-          <tr class="total"><td>Total do mês (salário + comissão)</td><td>${brl(v.total_mes)}</td></tr></table></div>
+          <tr class="total"><td>Já pago · saldo</td><td>${brl(v.pago)} · <b>${brl(v.saldo)}</b></td></tr></table></div>
         <div class="grade" style="--col:2">
           <label class="campo">Data do recibo<input type="date" name="data_recibo" id="rc-data" value="${existente ? existente.data_recibo : hojeSP()}" min="${ap.periodo.inicio}" ${travado ? 'disabled' : ''}></label>
-          <label class="campo">Comissão e lançamentos (R$)<span class="dica">líquido; sem salário e benefícios</span><input type="number" step="0.01" min="0" name="valor" id="rc-valor" value="${Number(sugerido).toFixed(2)}" ${pago || travado ? 'disabled' : ''}></label>
+          <label class="campo">Comissão e lançamentos (R$)<span class="dica">líquido; salário e benefícios vão na folha</span><input type="number" step="0.01" min="0" name="valor" id="rc-valor" value="${Number(sugerido).toFixed(2)}" ${pago || travado ? 'disabled' : ''}></label>
           <label class="campo largo">Nome no recibo<input type="text" name="nome" id="rc-nome" value="${esc(ed0.nome || existente?.dados?.pessoa?.nome || pes?.nome || v.nome)}" ${travado ? 'disabled' : ''}></label>
           <label class="campo">CPF no recibo<input type="text" name="cpf" id="rc-cpf" inputmode="numeric" value="${esc(ed0.cpf || existente?.dados?.pessoa?.cpf || formatarCpf(pes?.cpf || ''))}" placeholder="000.000.000-00" ${travado ? 'disabled' : ''}></label>
           <label class="campo">Cidade da assinatura<input type="text" name="cidade" id="rc-cidade" value="${esc(ed0.cidade ?? empresa().cidade ?? '')}" placeholder="ex.: Wenceslau Braz/PR" ${travado ? 'disabled' : ''}></label>
@@ -2896,10 +2897,12 @@ function reciboModal(ap, v, { fechamentoId = null, reciboId = null } = {}) {
           <textarea name="texto" id="rc-texto" rows="8" ${travado ? 'disabled' : ''}></textarea></label>
         <div class="secao">O que aparece no recibo</div>
         <div class="re-marcas">${marca('demonstrativo', 'Discriminação')}${marca('vendas', 'Lista de vendas')}${marca('pix', 'Chave Pix')}</div>
+        <div ${temCompsAntigos ? '' : 'hidden'}>${/* Central: recibo novo é só de comissão; recibos antigos com salário/benefícios continuam editáveis */''}
         <div class="secao">Salário e benefícios no recibo</div>
-        <p class="nota">Linhas marcadas entram somadas no recibo; desmarcadas não aparecem. Alimentação sem valor fixo: informe o valor do mês ou desmarque.</p>
+        <p class="nota">Recibo emitido antes de 06/12/2026, com salário e benefícios. Linhas marcadas entram somadas no recibo; desmarcadas não aparecem.</p>
         <div data-comps></div>
         <div class="barra"><button class="btn pequeno" data-add-comp ${travado ? 'disabled' : ''}>${ICONES.mais}Incluir linha</button><button class="btn-link" data-padrao-comp ${travado ? 'disabled' : ''}>restaurar salário e benefícios do cadastro</button></div>
+        </div>
         <div class="re-total" data-total></div>
         <label class="campo">Observação<span class="dica">aparece antes da assinatura</span><textarea name="observacao" id="rc-obs" rows="2" ${travado ? 'disabled' : ''}>${esc(ed0.observacao || '')}</textarea></label>
         ${existente ? '' : '<label class="marcar"><input type="checkbox" name="registrar_pagamento" id="rc-pagar"> Registrar também o pagamento da comissão (sai do pendente)</label>'}
@@ -2912,7 +2915,7 @@ function reciboModal(ap, v, { fechamentoId = null, reciboId = null } = {}) {
   const salBase = existente ? (existente.dados.salario_base ?? existente.dados.linha?.salario_base ?? null) : salCad;
   const bensBase = existente?.dados?.beneficios || beneficiosDoCargo(v.cargo_id);
   const padraoComps = () => componentesPadrao({ salario: ed0.salario ?? salBase, beneficios: bensBase, comSalario: true });
-  let comps = Array.isArray(ed0.componentes) ? clonar(ed0.componentes) : padraoComps();
+  let comps = Array.isArray(ed0.componentes) ? clonar(ed0.componentes) : existente ? padraoComps() : []; // Central: recibo novo sem salário/benefícios
   const caixa = el.querySelector('[data-comps]');
   const dis = travado ? 'disabled' : '';
   const desenharComps = () => {
@@ -2966,7 +2969,7 @@ function reciboModal(ap, v, { fechamentoId = null, reciboId = null } = {}) {
     dica.querySelector('[data-restaurar-texto]')?.addEventListener('click', (e) => { e.preventDefault(); textoProprio = false; desenhar(); });
     previa.innerHTML = htmlDoModelo(m);
     const semValor = comps.filter((c) => c.no_recibo && String(c.nome || '').trim() && !(Number(c.valor) > 0));
-    el.querySelector('[data-total]').innerHTML = `Salário e benefícios ${brl(centavos(m.valor - m.valor_comissao))} + comissão e lançamentos ${brl(m.valor_comissao)} = <b>total ${brl(m.valor)}</b>${semValor.length ? `<div class="tom-vermelha">Informe o valor de: ${esc(semValor.map((c) => c.nome).join(', '))}</div>` : ''}`;
+    el.querySelector('[data-total]').innerHTML = `${Math.abs(m.valor - m.valor_comissao) >= 0.005 ? `Salário e benefícios ${brl(centavos(m.valor - m.valor_comissao))} + comissão e lançamentos ${brl(m.valor_comissao)} = ` : 'Comissão e lançamentos: '}<b>total ${brl(m.valor)}</b>${semValor.length ? `<div class="tom-vermelha">Informe o valor de: ${esc(semValor.map((c) => c.nome).join(', '))}</div>` : ''}`;
     return m;
   };
   if (textoProprio) txt.value = ed0.texto;
@@ -3025,17 +3028,17 @@ function novoLancamento(inicial = {}) {
   const ativos = listarPessoas();
   const todas = listarPessoas({ situacao: 'todos' });
   const unico = !!inicial.pessoa_id;
-  const modelos = S.cfg.modelos_lancamento || [];
+  const modelos = (S.cfg.modelos_lancamento || []).filter((m) => !TIPOS_LANC[m.tipo]?.antigo); // Central: reembolso/crédito vão na folha
   const m0 = inicial.modelo_id ? modelos.find((m) => m.id === inicial.modelo_id) : null;
   const tipo0 = m0?.tipo || inicial.tipo || 'bonus';
   const { el, fechar } = modal({
     titulo: 'Novo lançamento', largura: 620,
-    corpo: `<p class="intro">Fica salvo na competência, soma (ou desconta) no valor a pagar e sai no recibo. A taxa da cooperativa não incide sobre lançamentos.</p>
+    corpo: `<p class="intro">Fica salvo na competência, soma (ou desconta) no valor a pagar e sai no recibo. A taxa da cooperativa não incide sobre lançamentos. Reembolso, ajuda de custo e outros créditos são lançados na folha.</p>
       <div class="grade" style="--col:2">
         ${modelos.length ? `<label class="campo largo">Usar valor salvo<select data-modelo id="lc-modelo">${opcoes(modelos.map((m) => ({ id: m.id, nome: `${m.nome} — ${rotuloLanc(m)}${m.valor ? ` · ${brl(m.valor)}` : ''}` })), m0?.id, { vazio: '— nenhum —' })}</select></label>` : ''}
-        <label class="campo">Tipo<select name="tipo" id="lc-tipo">${Object.entries(TIPOS_LANC).map(([k, t]) => `<option value="${k}" ${k === tipo0 ? 'selected' : ''}>${t.rotulo}</option>`).join('')}</select><span class="dica" data-dica-tipo></span></label>
+        <label class="campo">Tipo<select name="tipo" id="lc-tipo">${Object.entries(TIPOS_LANC).filter(([, t]) => !t.antigo).map(([k, t]) => `<option value="${k}" ${k === tipo0 ? 'selected' : ''}>${t.rotulo}</option>`).join('')}</select><span class="dica" data-dica-tipo></span></label>
         <label class="campo">Competência<input type="month" name="competencia" id="lc-comp" value="${estado.competencia}"></label>
-        <label class="campo largo">Descrição<input type="text" name="motivo" id="lc-motivo" value="${esc(m0?.nome || inicial.motivo || '')}" placeholder="ex.: Bônus campanha de outubro · Reembolso combustível viagem PG"></label>
+        <label class="campo largo">Descrição<input type="text" name="motivo" id="lc-motivo" value="${esc(m0?.nome || inicial.motivo || '')}" placeholder="ex.: Bônus campanha de outubro · Estorno do pedido 1234"></label>
         <label class="campo">Valor (R$)<input type="number" step="0.01" name="valor" id="lc-valor" value="${m0?.valor ?? ''}"></label>
         <div class="campo fim"><label class="marcar"><input type="checkbox" name="salvar_modelo" id="lc-salvar-modelo"> Guardar em "valores salvos"</label></div>
         ${unico ? `<label class="campo largo">Colaborador<select name="pessoa_id" id="lc-pessoa">${opcoes(todas, inicial.pessoa_id)}</select></label>` : `
@@ -3064,7 +3067,7 @@ function novoLancamento(inicial = {}) {
     const ids = unico ? [g('pessoa_id').value] : marcados();
     await lancar({ tipo, competencia: g('competencia').value, motivo: g('motivo').value, valor: Number(g('valor').value), pessoas_ids: ids, pedido_id: inicial.pedido_id || null });
     if (g('salvar_modelo').checked && !modelos.some((m) => chaveNome(m.nome) === chaveNome(g('motivo').value) && m.tipo === tipo)) {
-      await salvarModelosLanc([...modelos, { nome: g('motivo').value, tipo, valor: Math.abs(Number(g('valor').value)) }], { entidade: 'configuracao', entidade_id: 'modelos_lancamento', acao: 'criar', para: { nome: g('motivo').value, tipo } });
+      await salvarModelosLanc([...(S.cfg.modelos_lancamento || []), { nome: g('motivo').value, tipo, valor: Math.abs(Number(g('valor').value)) }], { entidade: 'configuracao', entidade_id: 'modelos_lancamento', acao: 'criar', para: { nome: g('motivo').value, tipo } });
     }
     fechar(); aviso(ids.length > 1 ? `${ids.length} lançamentos gravados.` : 'Lançamento gravado.');
     if (unico) recarregar(ids[0]); else rotear();
@@ -3075,8 +3078,8 @@ function modeloLancModal(m = null) {
   const { el, fechar } = modal({
     titulo: m ? `Editar "${m.nome}"` : 'Novo valor salvo', largura: 480,
     corpo: `<div class="grade" style="--col:2">
-      <label class="campo largo">Nome / descrição<input type="text" name="nome" id="ml-nome" value="${esc(m?.nome || '')}" placeholder="ex.: Ajuda de custo combustível"></label>
-      <label class="campo">Tipo<select name="tipo" id="ml-tipo">${Object.entries(TIPOS_LANC).map(([k, t]) => `<option value="${k}" ${k === (m?.tipo || 'reembolso') ? 'selected' : ''}>${t.rotulo}</option>`).join('')}</select></label>
+      <label class="campo largo">Nome / descrição<input type="text" name="nome" id="ml-nome" value="${esc(m?.nome || '')}" placeholder="ex.: Bônus campanha"></label>
+      <label class="campo">Tipo<select name="tipo" id="ml-tipo">${Object.entries(TIPOS_LANC).filter(([k, t]) => !t.antigo || k === m?.tipo).map(([k, t]) => `<option value="${k}" ${k === (m?.tipo || 'bonus') ? 'selected' : ''}>${t.rotulo}</option>`).join('')}</select></label>
       <label class="campo">Valor padrão (R$)<span class="dica">opcional — pode mudar ao lançar</span><input type="number" step="0.01" min="0" name="valor" id="ml-valor" value="${m?.valor ?? ''}"></label></div>`,
     rodape: `${m ? '<button class="btn perigo" data-remover>Remover</button>' : ''}<span class="espaco"></span><button class="btn" data-fechar>Cancelar</button><button class="btn primario" data-salvar>Salvar</button>`,
   });
@@ -3439,12 +3442,11 @@ function telaVendedores(alvo) {
       <tbody>${lista.map((p) => `<tr><td><b>${esc(p.nome)}</b></td><td>${esc(p.unidade_nome || '—')}</td><td>${esc(p.cargo_nome || '—')}</td><td>${data(p.data_inicio)}</td>
         <td>${data(p.desligado_em)}</td><td class="quebra">${esc(p.motivo_desligamento || '—')}</td>
         <td class="dir nowrap"><button class="btn pequeno" data-ver="${esc(p.id)}">Ver cadastro</button> <button class="btn pequeno primario" data-resgatar="${esc(p.id)}">Resgatar</button></td></tr>`).join('')}</tbody></table>`
-      : `<table class="tabela"><thead><tr><th>Nome</th><th>Unidade</th><th>Gestor</th><th>Cargo / faixa</th><th>Início</th><th class="n">Salário base</th><th>CPF</th><th>E-mail</th><th>Telefone</th><th>Pix</th><th>Nomes no Flow</th></tr></thead>
+      : `<table class="tabela"><thead><tr><th>Nome</th><th>Unidade</th><th>Gestor</th><th>Cargo / faixa</th><th>Início</th><th>CPF</th><th>E-mail</th><th>Telefone</th><th>Pix</th><th>Nomes no Flow</th></tr></thead>
       <tbody>${lista.map((p) => `<tr class="clicavel" data-id="${esc(p.id)}">
         <td><b>${esc(p.nome)}</b> ${p.supervisor ? '<span class="chip acento">supervisor</span>' : ''} ${p.vendedor ? '' : '<span class="chip">não vende</span>'}</td>
         <td>${esc(p.unidade_nome || '—')}</td><td>${p.responsavel_da_propria_unidade ? '<span class="fraco">responsável da unidade</span>' : esc(p.gestor_nome || '—')}</td>
         <td>${esc(p.cargo_nome || '—')}</td><td>${data(p.data_inicio)}</td>
-        <td class="n">${p.salario_base !== null && p.salario_base !== undefined ? brl(p.salario_base) : '<span class="fraco">do cargo</span>'}</td>
         <td class="mono">${esc(p.cpf_mascarado || '—')}</td><td>${esc(p.email || '—')}</td><td>${fone(p.telefone)}</td>
         <td>${p.pix_cadastrado ? '<span class="chip ok">cadastrado</span>' : '<span class="fraco">—</span>'}</td>
         <td class="quebra pequena">${esc(p.nomes_flow.join(' · '))}</td></tr>`).join('')}</tbody></table>`;
@@ -3549,7 +3551,7 @@ function formularioPessoa(id, unidades, cargos) {
         <label class="campo">Gestor<span class="dica">automático: responsável da unidade</span><input type="text" data-gestor id="ps-gestor" readonly></label>
         <label class="campo">Cargo / faixa de comissão<select name="cargo_id" id="ps-cargo">${opcoes(cargosAtivos, p.cargo_id, { vazio: 'Escolha…' })}</select></label>
         <label class="campo">Data de início<span class="dica">o mês de início é o 1º mês da rampagem de metas</span><input type="date" name="data_inicio" id="ps-inicio" value="${esc(p.data_inicio || '')}"></label>
-        <label class="campo">Salário base (R$)<span class="dica" data-dica-salario>vazio = usa o salário fixo do cargo</span><input type="number" step="0.01" min="0" name="salario_base" id="ps-salario" value="${p.salario_base ?? ''}"></label>
+        <label class="campo" hidden>Salário base (R$)<span class="dica" data-dica-salario>vazio = usa o salário fixo do cargo</span><input type="number" step="0.01" min="0" name="salario_base" id="ps-salario" value="${p.salario_base ?? ''}"></label>${/* Central: salário fica na folha; o valor antigo continua guardado */''}
         <label class="campo" data-vigencia hidden>Mudança vale a partir de<span class="dica">meses anteriores continuam com o vínculo antigo</span><input type="date" name="vigencia" id="ps-vigencia" value="${hojeSP()}"></label>
         <div class="campo marcas"><label class="marcar"><input type="checkbox" name="vendedor" id="ps-vendedor" ${p.vendedor ? 'checked' : ''}> Participa da apuração de vendas</label>
           <label class="marcar"><input type="checkbox" name="supervisor" id="ps-supervisor" ${p.supervisor ? 'checked' : ''}> Supervisor</label>
@@ -3632,14 +3634,14 @@ function telaCargos(alvo) {
   const cargos = listarCargos();
   alvo.innerHTML = `<div class="barra"><span class="nota">Cada cargo tem sua regra. Ao mudar uma regra, escolha a partir de qual competência ela vale — meses anteriores continuam com a regra antiga.</span><span class="espaco"></span>
       <button class="btn" data-novo-gestor id="cg-gestor">${ICONES.mais}Novo cargo de gestor</button><button class="btn primario" data-novo id="cg-novo">${ICONES.mais}Novo cargo de vendedor</button></div>
-    <div class="painel"><div class="rolagem"><table class="tabela"><thead><tr><th>Cargo</th><th>Comissão</th><th class="n">Taxa coop.</th><th>Bônus</th><th>Meta</th><th>Bandeiras</th><th class="n">Salário fixo</th><th>Vigente desde</th><th class="n">Pessoas</th></tr></thead>
+    <div class="painel"><div class="rolagem"><table class="tabela"><thead><tr><th>Cargo</th><th>Comissão</th><th class="n">Taxa coop.</th><th>Bônus</th><th>Meta</th><th>Bandeiras</th><th>Vigente desde</th><th class="n">Pessoas</th></tr></thead>
       <tbody>${cargos.map((c) => { const r = c.regra; return `<tr class="clicavel" data-id="${esc(c.id)}">
         <td><b>${esc(c.nome)}</b> ${c.ativo ? '' : '<span class="chip">inativo</span>'} ${c.publico === 'gestor' ? '<span class="chip acento">gestor</span>' : ''}</td>
         <td class="quebra pequena">${esc(resumoFaixas(r))}</td>
         <td class="n">${r ? (r.taxa_cooperativa ? pct(r.taxa_cooperativa) : '<span class="chip amarela">0% — definir</span>') : '—'}</td>
         <td>${r?.tipo === 'gestor' ? (r.bonus_faixas.length ? `${brl(r.bonus_faixas[0].valor)} a ${brl(r.bonus_faixas[r.bonus_faixas.length - 1].valor)}` : '—') : r?.bonus ? `${brl(r.bonus.valor)} a partir de ${brl(r.bonus.gatilho)}` : '<span class="fraco">—</span>'}</td>
         <td>${r?.tipo === 'gestor' ? 'soma das metas da equipe' : r?.meta?.usa ? `${r.meta.rampagem.map(brlK).join(' → ')}${r.meta.rampagem.length ? ' → ' : ''}${brlK(r.meta.padrao)}` : '<span class="fraco">sem meta</span>'}</td>
-        <td>${r?.bandeiras?.usa ? 'sim' : '<span class="fraco">não</span>'}</td><td class="n">${r?.salario_fixo ? brl(r.salario_fixo) : '—'}</td>
+        <td>${r?.bandeiras?.usa ? 'sim' : '<span class="fraco">não</span>'}</td>
         <td>${esc(c.vigente_desde || '—')}${c.versoes.length > 1 ? ` <span class="fraco">(${c.versoes.length} versões)</span>` : ''}</td><td class="n">${c.pessoas}</td></tr>`; }).join('')}</tbody></table></div></div>`;
   alvo.querySelector('[data-novo]').onclick = () => editarCargo(null);
   alvo.querySelector('[data-novo-gestor]').onclick = () => editarGestor(null);
@@ -3693,8 +3695,8 @@ function editarGestor(c) {
       <label class="marcar"><input type="checkbox" name="eq_usa" id="gg-eq" ${r.equilibrio.usa ? 'checked' : ''}> Exigir que um número mínimo de unidades atinja um % da própria meta; se não, o bônus desce uma faixa</label>
       <div class="grade mt8" style="--col:4"><label class="campo">Unidades mínimas<input type="number" step="1" min="1" name="eq_min" id="gg-eqmin" value="${vv(r.equilibrio.minimo_unidades)}"></label>
         <label class="campo">% da meta de cada unidade<input type="number" step="0.1" name="eq_pct" id="gg-eqpct" value="${vv(r.equilibrio.percentual_meta)}"></label></div>
-      <div class="secao">Salário e bandeiras</div>
-      <div class="grade" style="--col:4"><label class="campo">Salário fixo (R$)<input type="number" step="0.01" name="salario_fixo" id="gg-sal" value="${vv(r.salario_fixo)}"></label>
+      <div class="secao">Bandeiras</div>
+      <div class="grade" style="--col:4"><label class="campo" hidden>Salário fixo (R$)<input type="number" step="0.01" name="salario_fixo" id="gg-sal" value="${vv(r.salario_fixo)}"></label>
         <label class="campo">Vermelha abaixo de (%)<input type="number" step="0.1" name="band_vermelha" id="gg-bv" value="${vv(r.bandeiras.limite_vermelha)}"></label>
         <label class="campo">Amarela abaixo de (%)<input type="number" step="0.1" name="band_amarela" id="gg-ba" value="${vv(r.bandeiras.limite_amarela)}"></label>
         <label class="campo">Recupera a partir de (%)<input type="number" step="0.1" name="band_recuperacao" id="gg-br" value="${vv(r.bandeiras.limite_recuperacao)}"></label></div>
@@ -3737,8 +3739,7 @@ function editarGestor(c) {
       equipe: Number(el.querySelector('[data-sim-equipe]').value) || 0, unidades_atingimento: Array.from({ length: qtd }, (_, i) => (i < ok ? 100 : 0)) }, regra);
     el.querySelector('[data-sim]').innerHTML = `<table class="conta sim"><tr><td>${pct(regra.percentual_base)} sobre a base</td><td>${brl(x.comissao_base)}</td></tr>
       <tr><td>Bônus${x.elegivel ? '' : ' (equipe abaixo do mínimo)'}${x.equilibrio && !x.equilibrio.atendido ? ' (desceu uma faixa pelo equilíbrio)' : ''}</td><td>${brl(x.bonus)}</td></tr><tr><td>${pct(regra.percentual_diretas)} sobre vendas diretas</td><td>${brl(x.comissao_diretas)}</td></tr>
-      <tr><td>Taxa da cooperativa</td><td>${brl(-x.taxa_cooperativa)}</td></tr><tr class="total"><td>Variável líquido</td><td>${brl(x.variavel_liquido)}</td></tr>
-      <tr><td>+ salário fixo</td><td>${brl(regra.salario_fixo)}</td></tr><tr class="total"><td>Ganho total</td><td>${brl(x.variavel_liquido + regra.salario_fixo)}</td></tr></table>`;
+      <tr><td>Taxa da cooperativa</td><td>${brl(-x.taxa_cooperativa)}</td></tr><tr class="total"><td>Variável líquido</td><td>${brl(x.variavel_liquido)}</td></tr></table>`; // Central: salário fica na folha
   });
   el.querySelector('[data-salvar]').onclick = (e) => comBotao(e.target, async () => { await salvarCargo(montar(), c?.id || null); fechar(); aviso('Cargo salvo.'); rotear(); });
 }
@@ -3759,11 +3760,11 @@ function editarCargo(c) {
       </div>
       <div data-so="faixas"><div class="secao">Faixas de faturamento no mês</div><table class="faixas-editor"><tbody data-faixas></tbody></table>
         <button class="btn pequeno mt6" data-add-faixa>${ICONES.mais}Faixa</button><p class="nota mt6">"Até" inclui o valor; a faixa seguinte começa acima dele. A última faixa não tem limite.</p></div>
-      <div class="secao">Bônus e valores fixos</div>
+      <div class="secao">Bônus</div>
       <div class="grade" style="--col:4"><label class="campo">Bônus (R$)<span class="dica">0 = sem bônus</span><input type="number" step="0.01" name="bonus_valor" id="cv-bv" value="${vv(r.bonus?.valor || 0)}"></label>
         <label class="campo">Gatilho do bônus (R$)<span class="dica">faturado ≥ este valor</span><input type="number" step="0.01" name="bonus_gatilho" id="cv-bg" value="${vv(r.bonus?.gatilho || '')}"></label>
-        <label class="campo">Salário fixo (R$)<span class="dica">usado quando o cadastro não tem salário</span><input type="number" step="0.01" name="salario_fixo" id="cv-sal" value="${vv(r.salario_fixo)}"></label></div>
-      ${secaoBeneficiosHtml}
+        <label class="campo" hidden>Salário fixo (R$)<span class="dica">usado quando o cadastro não tem salário</span><input type="number" step="0.01" name="salario_fixo" id="cv-sal" value="${vv(r.salario_fixo)}"></label></div>
+      <div hidden>${secaoBeneficiosHtml}</div>${/* Central: salário e benefícios ficam só na folha; os valores antigos continuam guardados */''}
       <div class="secao">Meta mensal</div>
       <label class="marcar"><input type="checkbox" name="meta_usa" id="cv-meta" ${r.meta?.usa ? 'checked' : ''}> Este cargo tem meta mensal</label>
       <div class="grade mt8" style="--col:4" data-meta><label class="campo">1º mês (R$)<input type="number" step="0.01" name="meta_m1" id="cv-m1" value="${vv(r.meta?.rampagem?.[0])}"></label>
@@ -3985,4 +3986,5 @@ async function iniciar() {
 }
 iniciar();
 
+window.__comissoes = { S, estado, rotear }; // Central: atalhos vindos da folha (central-com.js)
 })();

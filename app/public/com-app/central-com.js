@@ -185,6 +185,31 @@
     a.insertAdjacentElement("afterend", f);
     return true;
   };
+  /* ---------- atalho vindo da folha: /comissoes#apuracao&colab=<id>&mes=AAAA-MM abre o detalhe da pessoa ---------- */
+  function abrirPeloEndereco() {
+    const h = location.hash || "";
+    const m = /colab=([^&]+)/.exec(h);
+    if (!m) return;
+    const colab = decodeURIComponent(m[1]); const mes = (/mes=(\d{4}-\d{2})/.exec(h) || [])[1];
+    let n = 0; let trocouMes = false;
+    const t = setInterval(() => {
+      n++;
+      try {
+        /* S, estado e rotear do script original (expostos em window.__comissoes) */
+        const C = window.__comissoes; if (!C || !C.S.pessoas || !C.S.pessoas.size) { if (n > 120) clearInterval(t); return; }
+        const { S, estado, rotear } = C;
+        if (estado.tela !== "apuracao") { estado.tela = "apuracao"; rotear(); return; }
+        if (mes && !trocouMes && estado.competencia !== mes) { estado.competencia = mes; trocouMes = true; rotear(); return; }
+        const p = [...S.pessoas.values()].find((x) => x.colab_id === colab);
+        const tr = p && document.querySelector(`[data-pessoa="${CSS.escape(p.id)}"]`);
+        if (tr) { clearInterval(t); tr.click(); history.replaceState(null, "", location.pathname + "#apuracao"); }
+        else if (n > 120) clearInterval(t);
+      } catch (e) { clearInterval(t); }
+    }, 250);
+  }
+  window.addEventListener("hashchange", abrirPeloEndereco);
+  document.addEventListener("DOMContentLoaded", abrirPeloEndereco);
+
   const obs = new MutationObserver(() => { if (poe()) obs.disconnect(); });
   document.addEventListener("DOMContentLoaded", () => { if (!poe()) obs.observe(document.body, { childList: true, subtree: true }); });
 })();

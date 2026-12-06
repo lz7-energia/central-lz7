@@ -134,6 +134,10 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
     reescreve só esses; o resto da linha fica) e aparece no recibo; folha fechada trava editar/cancelar. Adiantamento pago cria o desconto sozinho.
     Só equipe e admin gravam (`fin_pode_editar`).
   - Correção junto: `frota_km()` recusava gravar manutenção (olhava `colab_id`, que só existe no abastecimento).
+  - **Reembolso pago pela folha** (06/12/2026, migração `20261206000046_pacote_parte2.sql`): reembolso aceito (em andamento/aguardando/concluído)
+    ganha `pedidos.folha_comp` = mês anterior à data prevista (ou a próxima folha aberta) e entra como crédito "Reembolso (portal)" na linha
+    do solicitante (`reembolso_refletir`, gatilhos `pedidos_reembolso_folha`/`_refletir`); recusado/cancelado tira. Sai de Valores a pagar,
+    do planner, do card e do Meu dia (aparece "Na folha de MM/AAAA"); a página do pedido não mostra "Marcar pago".
 ### Recebíveis e inadimplência (Financeiro)
 
 - Títulos do Contas a Receber do Flow: vencidos, a vencer e recebidos; nome e apelido vêm do cadastro `/clientes/` (pelo `idCliente`).
@@ -398,6 +402,7 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   `frota_documentos` (licenciamento, seguro, IPVA… com vencimento e aviso), `frota_manutencoes`, `frota_multas` (motorista da data preenchido
   pelo histórico, `frota_motorista_em`), `frota_abastecimentos` (motorista do dia; o maior km vira o km do carro). RLS `eh_equipe()`.
 - Alertas (`lib/frota.ts`, `alertasDoVeiculo`): documento vencido/vencendo, revisão por data (15 dias) ou km (1.000 km), multa pendente.
+- Multa com motorista e valor: "Descontar do motorista" abre `/conta-colaboradores?colab=&valor=&motivo=` com o desconto preenchido (a pessoa confere e salva).
 - Planner do responsável (`lib/frota-planner.ts`, ids `frota-<carro8>-d|r|m-<registro8>`, refeito a cada mudança): renovar documento,
   revisão por data e multa pendente com vencimento, com link para o carro.
 - **Ficha do colaborador no RH** mostra o carro e as multas pendentes dele: `central.js` lê a frota e `plataforma.js` chama
@@ -480,6 +485,11 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   `dados_plataforma.json` + PDFs; os dados pessoais nunca vão para o repositório.
 - Teste de aceite (14/11/2026): planilha, rateios e recibos de outubro idênticos ao original (célula a célula e texto do PDF);
   leitura de recibo idêntica; 40 marcações simultâneas sem perda.
+- **Pacote de 06/12/2026 (RH integrado)**: comissão chega sozinha das Comissões (item `origem: "comissoes"` em `linhas[colab].comissoes`, sem
+  arquivo; `lkAnexo` no plataforma.js); "Ver nas Comissões ↗" no modal da comissão; **ficha completa** (`centralFichaHtml` em `central.js`,
+  RPC `colab_ficha_central`: comissões, pedidos do portal, conta de colaboradores, candidato de origem); **sugestão do Recrutamento** ao cadastrar
+  colaborador novo (`centralSugerirRH`, RPC `rh_contratados_recentes`: aprovados nos últimos 120 dias que não estão na folha); atalho
+  `/colaboradores#colab=<id>` abre a ficha (plataforma.js expõe `window.__colab`); topo com links Comissões · Vagas e candidatos · ‹ RH.
 
 ## Comissões LZ7 (RH, `/comissoes`)
 
@@ -505,6 +515,15 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   sem "Nomes no Flow" (pedidos dele seguem "vendedor não cadastrado" até escolherem unidade e cargo). Cargo, unidade, regra, salário base,
   Nomes no Flow e isenção da cooperativa continuam só nas Comissões. A regra de desligar existe em dois lugares (`com_sync_colab` no banco
   e `desligarPessoa` no `comissoes.js`): mudou uma, mude a outra.
+- **Só o variável** (06/12/2026, decisão do usuário): a tela não mostra mais salário base, benefícios nem "Total do mês" (KPI, tabela, detalhe,
+  CSV, cadastro, cargos, simulador, relatório PDF); recibo **novo** sai só com a comissão (recibo antigo com salário/benefícios continua editável).
+  O cálculo da comissão não mudou (o salário nunca entrava nele; os campos antigos ficam guardados e escondidos). Lançamentos novos: só bônus,
+  ajuste e desconto — reembolso e "outro crédito" agora são lançados na folha (os antigos continuam aparecendo). Linhas marcadas "Central:".
+- **Comissão vai para a folha ao fechar o mês** (06/12/2026; `com_refletir_folha`, gatilho `com_apuracao_folha` em `com_docs` apuracoes; desde
+  2026-12, `com_folha_desde()`; outubro e novembro ficaram por PDF): mesmo formato da leitura do recibo (comissão das vendas no item, `vendas`,
+  `linhasRec`, `coopTaxa` do cooperado; bônus e lançamentos viram extras C/D com origem "Comissões (Central)"). Fechar de novo substitui; folha
+  fechada não muda; pessoa sem `colab_id` fica de fora. Resultado em `com_folha_envios`. Detalhe da pessoa tem "Ver na folha ↗"; atalho
+  `/comissoes#apuracao&colab=<id>&mes=AAAA-MM` (comissoes.js expõe `window.__comissoes`; `central-com.js`). Barra com links para Colaboradores e Vagas.
 - Roda pelo gatilho `com_folha` (cada gravação de colaborador na folha; erro nunca impede a folha), ao abrir `/comissoes` e no fim da
   importação (`com_sincronizar_folha`). Auditoria com autor "Folha (sincronização)". Conferência em `/comissoes/folha`
   (`com_conferencia_folha`, sem CPF/Pix): pendentes de cargo, admissão diferente, ligados fora do Comercial, sem par na folha.

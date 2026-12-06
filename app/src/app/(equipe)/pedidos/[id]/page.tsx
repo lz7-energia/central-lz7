@@ -24,6 +24,7 @@ type Pedido = {
   beneficiado: string | null;
   pago_em: string | null;
   pago_por: string | null;
+  folha_comp: string | null;
   validado_em: string | null;
   validado_por: string | null;
   checklist: { item: string; feito_em: string | null; feito_por: string | null }[];
@@ -70,7 +71,7 @@ export default async function DetalhePedido({ params }: { params: Promise<{ id: 
     sb
       .from("pedidos")
       .select(
-        "id, protocolo, status, prazo, criado_em, origem, dados, vinculo, responsavel_id, gestor_colab_id, valor, beneficiado, pago_em, pago_por, validado_em, validado_por, checklist, setores(nome), tipos_pedido(nome, campos, regra, tem_valor), solicitantes(nome, email, telefone, colab_id)",
+        "id, protocolo, status, prazo, criado_em, origem, dados, vinculo, responsavel_id, gestor_colab_id, valor, beneficiado, pago_em, pago_por, folha_comp, validado_em, validado_por, checklist, setores(nome), tipos_pedido(nome, campos, regra, tem_valor), solicitantes(nome, email, telefone, colab_id)",
       )
       .eq("id", num)
       .maybeSingle(),
@@ -211,10 +212,13 @@ export default async function DetalhePedido({ params }: { params: Promise<{ id: 
                 {p.beneficiado && <>Para <strong>{p.beneficiado}</strong><br /></>}
                 {p.pago_em
                   ? <span className="etiqueta verde">Pago em {dataHora(p.pago_em)}{p.pago_por ? ` por ${p.pago_por}` : ""}</span>
-                  : <>A pagar{p.prazo ? <> · previsto para <strong>{fmtData(p.prazo)}</strong></> : null}</>}
+                  : p.folha_comp
+                    ? <span className="etiqueta azul">Vai na folha de {p.folha_comp.slice(5, 7)}/{p.folha_comp.slice(0, 4)} (crédito no recibo)</span>
+                    : <>A pagar{p.prazo ? <> · previsto para <strong>{fmtData(p.prazo)}</strong></> : null}</>}
               </p>
               {dup?.duplicado && <p className="aviso-duplicado">Atenção: há outro pedido com o mesmo valor para o mesmo beneficiado no mesmo dia. Confira antes de pagar.</p>}
-              {!["aguardando_aprovacao", "recusado", "cancelado"].includes(p.status) && <BotaoPago pedidoId={p.id} pago={!!p.pago_em} />}
+              {!["aguardando_aprovacao", "recusado", "cancelado"].includes(p.status) && !p.folha_comp && <BotaoPago pedidoId={p.id} pago={!!p.pago_em} />}
+              {p.tipos_pedido.regra === "reembolso" && !p.folha_comp && !p.pago_em && <p className="pequeno mudo" style={{ marginTop: 8 }}>Ao aceitar, o reembolso entra como crédito na folha do mês do pagamento.</p>}
               {p.tipos_pedido.regra === "adiantamento" && <p className="pequeno mudo" style={{ marginTop: 8 }}>Ao marcar como pago, o desconto vai sozinho para a folha do mês seguinte (Conta de colaboradores).</p>}
             </div>
           )}

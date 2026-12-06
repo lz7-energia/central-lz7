@@ -232,6 +232,11 @@ export function Secoes({ veiculoId, docs, manutencoes, multas, abastecimentos, c
           { rotulo: "Valor", valor: (l) => brl(l.valor) },
           { rotulo: "Vencimento", valor: (l) => dt(l.vencimento) },
           { rotulo: "Situação", valor: (l) => <span className={`etiqueta ${l.situacao === "pendente" ? "amarelo" : l.situacao === "paga" ? "verde" : "cinza"}`}>{({ pendente: "Pendente", paga: "Paga", recorrida: "Recorrida", cancelada: "Cancelada" } as Record<string, string>)[String(l.situacao)]}</span> },
+          { rotulo: "Desconto", valor: (l) => l.colab_id && Number(l.valor) > 0 && l.situacao !== "cancelada"
+            ? <a className="link-acao" title="Abre a Conta de colaboradores com o desconto preenchido; você confere e salva"
+                href={`/conta-colaboradores?${new URLSearchParams({ colab: String(l.colab_id), valor: String(l.valor).replace(".", ","),
+                  motivo: `Multa de trânsito de ${dt(l.data_infracao)}${l.descricao ? ` — ${l.descricao}` : ""}` })}`}>Descontar do motorista</a>
+            : <span className="mudo">—</span> },
         ]} />
       <Registros tipo="abastecimento" veiculoId={veiculoId} titulo="Abastecimento" botao="+ Abastecimento" colabs={colabs}
         vazio="Nenhum abastecimento registrado." itens={abastecimentos}

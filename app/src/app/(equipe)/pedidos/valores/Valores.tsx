@@ -7,7 +7,7 @@ import { BotaoPago } from "../[id]/Extras";
 export type LinhaValor = {
   id: number; protocolo: string; status: string; prazo: string | null; criado_em: string; pago_em: string | null; pago_por: string | null;
   valor: number; beneficiado: string | null; tipo: string; regra: string | null; solicitante: string | null; centro_custo: string | null;
-  duplicado: boolean;
+  duplicado: boolean; folha_comp: string | null;
 };
 
 const moeda = (v: number) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -27,6 +27,10 @@ function limites(p: Periodo, hoje: string, de: string, ate: string): [string, st
   return ["0000-01-01", "9999-12-31"];
 }
 
+/** Reembolso que vai na folha (folha_comp) não entra no "a pagar": quem paga é a folha do mês. */
+const resolvido = (l: { pago_em: string | null; folha_comp: string | null }) => !!l.pago_em || !!l.folha_comp;
+const mesFolha = (c: string) => `${c.slice(5, 7)}/${c.slice(0, 4)}`;
+
 export function Valores({ linhas, hoje }: { linhas: LinhaValor[]; hoje: string }) {
   const [situacao, setSituacao] = useState<"a_pagar" | "pago" | "todos">("a_pagar");
   const [periodo, setPeriodo] = useState<Periodo>("tudo");
@@ -45,7 +49,7 @@ export function Valores({ linhas, hoje }: { linhas: LinhaValor[]; hoje: string }
   const filtradas = useMemo(() => {
     const q = busca.trim().toLowerCase();
     return linhas.filter((l) =>
-      (situacao === "todos" || (situacao === "pago" ? !!l.pago_em : !l.pago_em)) &&
+      (situacao === "todos" || (situacao === "pago" ? resolvido(l) : !resolvido(l))) &&
       ref(l) >= ini && ref(l) <= fim && (!tipo || l.tipo === tipo) &&
       (!centro || (l.centro_custo || "Sem centro de custo") === centro) &&
       (!q || [l.protocolo, l.solicitante, l.beneficiado].some((x) => (x || "").toLowerCase().includes(q))),
@@ -54,9 +58,9 @@ export function Valores({ linhas, hoje }: { linhas: LinhaValor[]; hoje: string }
   }, [linhas, situacao, ini, fim, tipo, centro, busca]);
 
   const total = filtradas.reduce((t, l) => t + Number(l.valor), 0);
-  const aPagarTotal = linhas.filter((l) => !l.pago_em).reduce((t, l) => t + Number(l.valor), 0);
-  const vencido = linhas.filter((l) => !l.pago_em && l.prazo && l.prazo < hoje);
-  const hojeLista = linhas.filter((l) => !l.pago_em && l.prazo === hoje);
+  const aPagarTotal = linhas.filter((l) => !resolvido(l)).reduce((t, l) => t + Number(l.valor), 0);
+  const vencido = linhas.filter((l) => !resolvido(l) && l.prazo && l.prazo < hoje);
+  const hojeLista = linhas.filter((l) => !resolvido(l) && l.prazo === hoje);
   const grupos = useMemo(() => {
     const m = new Map<string, { qtd: number; total: number }>();
     for (const l of filtradas) {
@@ -71,7 +75,7 @@ export function Valores({ linhas, hoje }: { linhas: LinhaValor[]; hoje: string }
     <>
       <div className="resumo">
         <div className="indicador"><div className="rotulo">A pagar (tudo)</div><div className="numero" style={{ fontSize: "1.4rem" }}>{moeda(aPagarTotal)}</div>
-          <div className="detalhe">{linhas.filter((l) => !l.pago_em).length} pedido(s)</div></div>
+          <div className="detalhe">{linhas.filter((l) => !resolvido(l)).length} pedido(s)</div></div>
         <div className="indicador"><div className="rotulo">Para hoje</div><div className="numero" style={{ fontSize: "1.4rem" }}>{moeda(hojeLista.reduce((t, l) => t + Number(l.valor), 0))}</div>
           <div className="detalhe">{hojeLista.length} pedido(s)</div></div>
         <div className="indicador"><div className="rotulo">Atrasados</div><div className="numero" style={{ fontSize: "1.4rem", color: vencido.length ? "var(--perigo)" : undefined }}>{moeda(vencido.reduce((t, l) => t + Number(l.valor), 0))}</div>
@@ -137,7 +141,7 @@ export function Valores({ linhas, hoje }: { linhas: LinhaValor[]; hoje: string }
           <tbody>
             {filtradas.length === 0 && <tr><td colSpan={7} className="vazio">Nada nesta seleção.</td></tr>}
             {filtradas.slice(0, 500).map((l) => {
-              const atrasado = !l.pago_em && l.prazo && l.prazo < hoje;
+              const atrasado = !resolvido(l) && l.prazo && l.prazo < hoje;
               return (
                 <tr key={l.id}>
                   <td className={atrasado ? "atrasado" : ""}>{br(ref(l))}{atrasado && <div className="pequeno">atrasado</div>}</td>
@@ -146,7 +150,9 @@ export function Valores({ linhas, hoje }: { linhas: LinhaValor[]; hoje: string }
                   <td>{l.beneficiado ?? "—"}{l.duplicado && <div><span className="etiqueta amarelo" title="Mesmo valor, mesmo beneficiado, mesmo dia">possível duplicado</span></div>}</td>
                   <td className="pequeno">{l.centro_custo ?? <span className="mudo">—</span>}</td>
                   <td className="num">{moeda(l.valor)}</td>
-                  <td>{l.pago_em ? <span className="etiqueta verde">Pago</span> : <BotaoPago pedidoId={l.id} pago={false} />}</td>
+                  <td>{l.pago_em ? <span className="etiqueta verde">Pago</span>
+                    : l.folha_comp ? <span className="etiqueta azul" title="Reembolso pago junto com a folha">Na folha de {mesFolha(l.folha_comp)}</span>
+                    : <BotaoPago pedidoId={l.id} pago={false} />}</td>
                 </tr>
               );
             })}

@@ -26,7 +26,7 @@ export async function meuDia(pessoaId: string, { soPlanner = false } = {}): Prom
     soPlanner ? { data: [] } : sb.from("recebiveis").select("flow_id, cliente, cliente_apelido, nome_exibicao, id_cliente, valor_aberto").eq("estado", "vencido").eq("previsao", hoje).limit(30),
     soPlanner ? { data: null } : sb.from("cobranca_peticoes").select("dia, finalizada_em").eq("dia", hoje).maybeSingle(),
     soPlanner ? { data: null } : sb.from("setores").select("planner_pessoas, planner_todos").eq("id", "financeiro").maybeSingle(),
-    soPlanner ? { data: [] } : sb.from("pedidos_valores").select("valor, prazo").is("pago_em", null).not("status", "in", "(recusado,cancelado,aguardando_aprovacao)").lte("prazo", hoje).limit(500),
+    soPlanner ? { data: [] } : sb.from("pedidos_valores").select("valor, prazo").is("pago_em", null).is("folha_comp", null).not("status", "in", "(recusado,cancelado,aguardando_aprovacao)").lte("prazo", hoje).limit(500),
     soPlanner ? { data: [] } : sb.from("recebiveis").select("valor_aberto").eq("estado", "a_vencer").eq("vencimento", hoje).limit(500),
   ]);
   // Quem cuida do Financeiro (pessoas do planner do setor; se não houver, toda a equipe) vê o resumo do que pagar e receber hoje

@@ -13,19 +13,21 @@ const CSS = `<style>
 .barra-central .bc-dir{margin-left:auto;display:flex;gap:8px;align-items:center}
 .barra-central .bc-botao{border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:5px 12px;font-size:.88rem;white-space:nowrap}
 .barra-central .bc-botao:hover{background:rgba(255,255,255,.12)}
+.barra-central .bc-link{padding:5px 10px;border-radius:8px;font-size:.92rem;opacity:.85;white-space:nowrap}
+.barra-central .bc-link:hover{opacity:1;background:rgba(255,255,255,.1)}
 @media print{.barra-central{display:none}}
 </style>`;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** CSS (vai no <head>) e a barra (logo no começo do <body>). `voltar` = tela da Central para onde o botão leva. */
-export function barraCentral(modulo: string, voltar = { href: "/inicio", rotulo: "Início" }) {
+export function barraCentral(modulo: string, voltar = { href: "/inicio", rotulo: "Início" }, links: { href: string; rotulo: string }[] = []) {
   return {
     css: CSS,
     html: `<header class="barra-central"><div class="barra-central-dentro">
   <a class="bc-logo" href="/inicio" title="Início da Central"><img src="/logo-lz7-branco.png" alt="LZ7" width="376" height="156"><span>Central</span></a>
   <span class="bc-mod">${esc(modulo)}</span>
-  <span class="bc-dir"><a class="bc-botao" href="${esc(voltar.href)}">‹ ${esc(voltar.rotulo)}</a></span>
+  <span class="bc-dir">${links.map((l) => `<a class="bc-link" href="${esc(l.href)}">${esc(l.rotulo)}</a>`).join("")}<a class="bc-botao" href="${esc(voltar.href)}">‹ ${esc(voltar.rotulo)}</a></span>
 </div></header>`,
   };
 }
