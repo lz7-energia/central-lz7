@@ -330,3 +330,41 @@ left join public.plat_docs cs on cs.colecao = 'colab' and cs.id = s.colab_id
 left join public.plat_docs cp on cp.colecao = 'colab' and cp.id = p.para_colab_id
 where t.tem_valor and p.valor is not null;
 grant select on public.pedidos_valores to authenticated;
+
+-- 5) Pedidos das Comissões vindos da Central (cópia do Flow), no formato da planilha. A planilha continua como conferência:
+--    importar a planilha depois mostra, pedido a pedido, o que é diferente antes de gravar.
+--    O Flow guarda o vendedor só como número (bruto.idUsuarioVendedor); o nome sai das planilhas já importadas (mesmo pedido →
+--    vendedor da planilha). Número sem nome conhecido vem como "Vendedor <n> (Flow)" (dá para pôr isso em "Nomes no Flow").
+create or replace function public.com_pedidos_central(p_mes text)
+returns table (id text, numero text, cliente text, codigo_cliente text, codigo_projeto text, valor_total numeric, consultor text,
+               situacao text, etapa_os text, data_emissao date, data_aprovacao date, data_cancelamento date)
+language sql stable security definer set search_path = public as $$
+  with itens as (
+    select e.value as it from public.com_docs d, jsonb_each(coalesce(d.data->'itens', '{}'::jsonb)) e
+     where d.colecao = 'pedidos' and coalesce(e.value->>'vendedor_flow', '') <> ''
+  ), votos as (
+    select pv.bruto->>'idUsuarioVendedor' as uid, i.it->>'vendedor_flow' as nome, count(*) as n
+      from itens i join public.pedidos_venda pv
+        on pv.numero = i.it->>'numero' or (pv.codigo_projeto is not null and pv.codigo_projeto = i.it->>'codigo_projeto')
+     where coalesce(pv.bruto->>'idUsuarioVendedor', '') <> ''
+     group by 1, 2
+  ), mapa as (
+    select distinct on (uid) uid, nome from votos order by uid, n desc, nome
+  )
+  select pv.flow_id, pv.numero, coalesce(nullif(pv.cliente_apelido, ''), pv.cliente), pv.bruto->'cliente'->>'id', pv.codigo_projeto,
+         pv.valor_total,
+         case when coalesce(pv.bruto->>'idUsuarioVendedor', '') = '' then null
+              else coalesce(m.nome, 'Vendedor ' || (pv.bruto->>'idUsuarioVendedor') || ' (Flow)') end,
+         pv.bruto->>'situacao',
+         (select os.status from public.ordens_servico os where os.pedido_flow_id = pv.flow_id order by os.status_desde desc nulls last limit 1),
+         pv.data_pedido,
+         nullif(left(coalesce(pv.bruto->>'dataAprovacao', ''), 10), '')::date,
+         nullif(left(coalesce(pv.bruto->>'dataCancelamento', ''), 10), '')::date
+    from public.pedidos_venda pv
+    left join mapa m on m.uid = pv.bruto->>'idUsuarioVendedor'
+   where public.com_pode() and p_mes ~ '^\d{4}-\d{2}$'
+     and pv.data_pedido >= (p_mes || '-01')::date and pv.data_pedido < (p_mes || '-01')::date + interval '1 month'
+   order by pv.numero;
+$$;
+revoke all on function public.com_pedidos_central(text) from public, anon;
+grant execute on function public.com_pedidos_central(text) to authenticated;

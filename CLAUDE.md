@@ -524,6 +524,11 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   `linhasRec`, `coopTaxa` do cooperado; bônus e lançamentos viram extras C/D com origem "Comissões (Central)"). Fechar de novo substitui; folha
   fechada não muda; pessoa sem `colab_id` fica de fora. Resultado em `com_folha_envios`. Detalhe da pessoa tem "Ver na folha ↗"; atalho
   `/comissoes#apuracao&colab=<id>&mes=AAAA-MM` (comissoes.js expõe `window.__comissoes`; `central-com.js`). Barra com links para Colaboradores e Vagas.
+- **Pedidos pela Central** (06/12/2026): no "Importar planilha", botão **Puxar da Central** (`window.centralPedidosDaCentral` em `central-com.js`
+  → RPC `com_pedidos_central(mes)`: pedidos de venda com `data_pedido` no mês, no formato da planilha) segue o mesmo mapa de colunas, prévia e
+  confirmação. A planilha continua como **conferência**: importada depois, a prévia mostra pedido a pedido o que difere. O Flow só tem o número
+  do vendedor (`bruto.idUsuarioVendedor`; `consultor1` vem vazio); o nome é aprendido das planilhas já importadas (mesmo número/código de projeto →
+  vendedor da planilha, o mais votado); sem nome vem "Vendedor <n> (Flow)", que pode ir em "Nomes no Flow".
 - Roda pelo gatilho `com_folha` (cada gravação de colaborador na folha; erro nunca impede a folha), ao abrir `/comissoes` e no fim da
   importação (`com_sincronizar_folha`). Auditoria com autor "Folha (sincronização)". Conferência em `/comissoes/folha`
   (`com_conferencia_folha`, sem CPF/Pix): pendentes de cargo, admissão diferente, ligados fora do Comercial, sem par na folha.

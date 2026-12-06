@@ -1350,3 +1350,26 @@ reset role;
 delete from public.rh_candidatos where email in ('rita@x.com', 'paulo@x.com'); delete from public.pedidos where para_colab_id = 'c-reemb';
 delete from public.plat_docs where colecao = 'folhas' and id = '2031-01'; delete from public.plat_docs where colecao = 'colab' and id = 'c-reemb';
 do $$ begin raise notice 'OK reembolso na folha, ficha e contratados'; end $$;
+
+-- 45) Pedidos das Comissões vindos da Central: vendedor pelo número do Flow, nome aprendido das planilhas já importadas
+insert into public.pedidos_venda (flow_id, numero, codigo_projeto, cliente, cliente_apelido, valor_total, data_pedido, bruto) values
+  ('PVC1', '7001', 'WB260001AAA', 'ANA', 'WB260001AAA - ANA', 1000, '2031-03-05', '{"idUsuarioVendedor":13,"situacao":"Aprovado","dataAprovacao":"2031-03-06T10:00:00"}'),
+  ('PVC2', '7002', 'WB260002AAA', 'BIA', null, 2000, '2031-03-20', '{"idUsuarioVendedor":13,"situacao":"Aprovado"}'),
+  ('PVC3', '7003', 'WB260003AAA', 'CAIO', null, 3000, '2031-03-21', '{"idUsuarioVendedor":99,"situacao":"Aprovado"}'),
+  ('PVC4', '7004', 'WB260004AAA', 'DUDA', null, 4000, '2031-04-01', '{"idUsuarioVendedor":13}');
+insert into public.com_docs (colecao, id, data) values ('pedidos', '2031-02', '{"itens":{"2031-02_7001":{"numero":"7001","vendedor_flow":"Maria Vendas"}}}');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  if (select count(*) from public.com_pedidos_central('2031-03')) <> 3 then raise exception 'pedidos do mês'; end if;
+  if (select consultor from public.com_pedidos_central('2031-03') where numero = '7002') <> 'Maria Vendas' then raise exception 'nome aprendido'; end if;
+  if (select consultor from public.com_pedidos_central('2031-03') where numero = '7003') <> 'Vendedor 99 (Flow)' then raise exception 'sem nome'; end if;
+  if (select data_aprovacao from public.com_pedidos_central('2031-03') where numero = '7001') <> '2031-03-06' then raise exception 'aprovação'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);  -- diretoria não vê as Comissões
+do $$ begin
+  if exists (select 1 from public.com_pedidos_central('2031-03')) then raise exception 'diretoria viu'; end if;
+end $$;
+reset role;
+delete from public.com_docs where colecao = 'pedidos' and id = '2031-02'; delete from public.pedidos_venda where flow_id like 'PVC%';
+do $$ begin raise notice 'OK pedidos das comissões pela Central'; end $$;

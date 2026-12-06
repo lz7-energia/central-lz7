@@ -185,6 +185,17 @@
     a.insertAdjacentElement("afterend", f);
     return true;
   };
+  /* ---------- pedidos do mês vindos da Central (cópia do Flow), no formato da planilha (cabeçalho + linhas) ---------- */
+  window.centralPedidosDaCentral = async function (mes) {
+    const { data, error } = await sb.rpc("com_pedidos_central", { p_mes: mes });
+    if (error) throw new Error("Não foi possível ler os pedidos da Central: " + error.message);
+    const cab = ["ID do pedido", "Número do pedido", "Cliente", "Código do cliente", "Código do projeto", "Valor total", "Consultor 1",
+                 "Situação", "Etapa da OS", "Data de emissão", "Data de aprovação", "Data de cancelamento"];
+    const br = (d) => (d ? d.split("-").reverse().join("/") : "");
+    return [cab, ...(data || []).map((r) => [r.id, r.numero, r.cliente, r.codigo_cliente, r.codigo_projeto, Number(r.valor_total || 0), r.consultor || "",
+      r.situacao || "", r.etapa_os || "", br(r.data_emissao), br(r.data_aprovacao), br(r.data_cancelamento)])];
+  };
+
   /* ---------- atalho vindo da folha: /comissoes#apuracao&colab=<id>&mes=AAAA-MM abre o detalhe da pessoa ---------- */
   function abrirPeloEndereco() {
     const h = location.hash || "";

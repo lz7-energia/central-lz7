@@ -3332,6 +3332,9 @@ function importarPedidosModal() {
       <b>Todos os pedidos da planilha entram na comissão do mês escolhido</b>, e ela passa a ser a lista completa daquele mês: o que estava no mês e não veio nela sai.
       Ao reimportar o mesmo mês, os ajustes feitos aqui (valor editado, vendedor atribuído, apagados) são mantidos.</p>
       <div class="barra mt6"><label class="campo">Esta planilha é de qual mês? *<input type="month" id="ip-mes" data-mes class="mes-fixo" value="${esc(estado.competencia)}"></label></div>
+      ${window.centralPedidosDaCentral ? `<div class="alerta info mt6"><div><b>Pela Central:</b> os pedidos do mês já estão copiados do Flow. Clique em <b>Puxar da Central</b>, confira a prévia e importe.
+        Para conferir com o Flow, envie depois a planilha do mesmo mês: a prévia mostra pedido a pedido o que está diferente (novo, alterado ou que sai) antes de gravar.</div></div>
+      <div class="barra mt6"><button class="btn primario" type="button" data-central id="ip-central">${ICONES.subir}Puxar da Central</button><span class="nota">ou envie a planilha abaixo</span></div>` : ''}${/* Central */''}
       <label class="arquivo" id="ip-zona"><input type="file" accept=".xlsx,.xls,.csv" data-arquivo id="ip-arquivo"><span>${ICONES.planilha}<b>Escolher planilha</b> ou arrastar o arquivo para cá</span></label>
       <div data-mapa></div><div data-previa></div>`,
     rodape: '<span class="espaco"></span><button class="btn" data-fechar>Cancelar</button><button class="btn primario" data-gravar disabled>Importar pedidos</button>',
@@ -3378,7 +3381,19 @@ function importarPedidosModal() {
     } catch (e) { previa.innerHTML = `<div class="alerta erro"><div>${esc(e.message)}</div></div>`; gravar.disabled = true; }
   };
   el.querySelector('[data-arquivo]').onchange = (e) => carregar(e.target.files[0]);
-  el.querySelector('[data-mes]').onchange = () => { if (proposta) analisar(); };
+  // Central: mesmos passos da planilha (mapa de colunas, prévia, confirmar), com as linhas vindas da cópia do Flow
+  const botaoCentral = el.querySelector('[data-central]');
+  if (botaoCentral) botaoCentral.onclick = (e) => comBotao(e.target, async () => {
+    previa.innerHTML = '<div class="vazio">Lendo os pedidos da Central…</div>'; mapaEl.innerHTML = '';
+    try {
+      linhas = await window.centralPedidosDaCentral(mesEscolhido());
+      arquivo = `Central (cópia do Flow) — ${mesEscolhido()}`;
+      proposta = proporMapa(linhas);
+      el.querySelector('#ip-zona span').innerHTML = `${ICONES.planilha}<b>Puxado da Central</b> · ${linhas.length - 1} pedido(s) · ou escolha uma planilha para conferir`;
+      desenharMapa(); analisar();
+    } catch (err) { previa.innerHTML = `<div class="alerta erro"><div>${esc(err.message)}</div></div>`; gravar.disabled = true; }
+  });
+  el.querySelector('[data-mes]').onchange = () => { if (proposta) { if (arquivo.startsWith('Central (')) botaoCentral?.click(); else analisar(); } };
   const zona = el.querySelector('#ip-zona');
   ['dragover', 'dragleave', 'drop'].forEach((t) => zona.addEventListener(t, (e) => { e.preventDefault(); zona.classList.toggle('sobre', t === 'dragover'); if (t === 'drop') carregar(e.dataTransfer.files[0]); }));
   gravar.onclick = (e) => comBotao(e.target, async () => {
