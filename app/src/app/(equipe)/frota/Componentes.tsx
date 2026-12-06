@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Colab, Veiculo } from "@/lib/frota";
 import type { Listas } from "@/lib/frota-dados";
-import { excluirRegistro, excluirVeiculo, salvarRegistro, salvarVeiculo } from "./acoes";
+import { anexarArquivoDoc, excluirRegistro, excluirVeiculo, salvarRegistro, salvarVeiculo } from "./acoes";
+import { prepararEnvio } from "../arquivos/acoes";
 
 type Valor = string | number | boolean | null | undefined;
 type Linha = Record<string, Valor> & { id: string };
@@ -196,6 +197,9 @@ export function Secoes({ veiculoId, docs, manutencoes, multas, abastecimentos, c
           { rotulo: "Tipo", valor: (l) => <><b>{l.tipo}</b>{l.descricao ? <div className="pequeno mudo">{l.descricao}</div> : null}</> },
           { rotulo: "Vencimento", valor: venc },
           { rotulo: "Valor", valor: (l) => brl(l.valor) },
+          { rotulo: "Arquivo", valor: (l) => l.arquivo_id
+            ? <a href={`/arquivos-abrir/${l.arquivo_id}`} target="_blank" rel="noopener noreferrer">Abrir</a>
+            : <AnexarArquivo docId={String(l.id)} /> },
         ]} />
       <Registros tipo="manutencao" veiculoId={veiculoId} titulo="Manutenção" botao="+ Manutenção" colabs={colabs}
         vazio="Nenhuma manutenção registrada." itens={manutencoes}
@@ -256,6 +260,30 @@ export function Secoes({ veiculoId, docs, manutencoes, multas, abastecimentos, c
           { rotulo: "Motorista", valor: (l) => nome(l.colab_id) },
           { rotulo: "Posto", valor: (l) => l.posto || "—" },
         ]} />
+    </>
+  );
+}
+
+/** Anexar o PDF/foto de um documento do carro (vai para a Central de arquivos como "Veículos", ligado ao documento). */
+function AnexarArquivo({ docId }: { docId: string }) {
+  const router = useRouter();
+  const [estado, setEstado] = useState("");
+  const entrada = useRef<HTMLInputElement>(null);
+  const enviar = async (a: File) => {
+    setEstado("Enviando…");
+    const prep = await prepararEnvio([{ nome: a.name, tamanho: a.size }]);
+    if (prep.erro || !prep.links[0]) { setEstado(prep.erro || "Falhou."); return; }
+    const l = prep.links[0];
+    const r = await fetch(l.url, { method: "PUT", headers: { "Content-Type": a.type || "application/octet-stream", "x-upsert": "false" }, body: a });
+    if (!r.ok) { setEstado("Falhou o envio."); return; }
+    const res = await anexarArquivoDoc(docId, { path: l.path, nome: a.name, tamanho: a.size, mime: a.type });
+    if (res.erro) { setEstado(res.erro); return; }
+    setEstado(""); router.refresh();
+  };
+  return (
+    <>
+      <input ref={entrada} type="file" accept=".pdf,image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) enviar(f); }} />
+      <button type="button" className="link-acao" onClick={() => entrada.current?.click()} disabled={!!estado && estado.endsWith("…")}>{estado || "Anexar"}</button>
     </>
   );
 }

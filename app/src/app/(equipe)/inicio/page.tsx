@@ -30,7 +30,7 @@ export default async function Inicio() {
         <h1>
           {cumprimento()}, {primeiroNome}!
         </h1>
-        <p className="sub">Escolha uma área para começar.</p>
+        <p className="sub">Escolha uma área para começar. <Link href="/resumo" className="link-discreto">Resumo da diretoria →</Link></p>
       </div>
       <AtalhoPlanner avisos={avisos ?? []} />
       <MeuDia itens={dia} />

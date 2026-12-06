@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { perfilAtual, supabaseUsuario } from "@/lib/supabase/server";
 import { dataHora } from "@/lib/formato";
 import { BotaoAtualizar } from "./BotaoAtualizar";
+import { TesteMovimentos } from "./TesteMovimentos";
 
 export const metadata: Metadata = { title: "Sistema" };
 export const dynamic = "force-dynamic";
@@ -15,6 +16,11 @@ type Saude = {
   planner: { nome: string; ligado: boolean; ultima: string | null; status: string | null; mensagem: string | null }[];
 };
 
+type Acesso = { id: string; nome: string; email: string | null; papel: string; ativo: boolean; criado_em: string | null; ultimo_login: string | null;
+  ultimo_acesso: string | null; dias_30: number; vezes_30: number; dias: { dia: string; vezes: number; primeiro: string; ultimo: string }[] };
+type ErroSite = { id: number; em: string; pagina: string | null; mensagem: string; detalhe: string | null; navegador: string | null; perfis: { nome: string } | null };
+const PAPEL: Record<string, string> = { equipe: "Equipe", admin: "Administrador", diretoria: "Diretoria", obras: "Obras" };
+
 const situacao = (r?: Rodada) =>
   !r ? { t: "Nunca rodou", c: "cinza" } : r.sucesso === null ? { t: "Rodando", c: "alerta" } : r.sucesso ? { t: "Ok", c: "ok" } : { t: "Falhou", c: "perigo" };
 const duracao = (r: Rodada) => (r.terminada_em ? `${Math.max(1, Math.round((Date.parse(r.terminada_em) - Date.parse(r.iniciada_em)) / 1000))} s` : "—");
@@ -24,7 +30,13 @@ export default async function Sistema() {
   const perfil = await perfilAtual();
   if (perfil?.papel !== "admin") notFound();
   const sb = await supabaseUsuario();
-  const { data, error } = await sb.rpc("admin_saude");
+  const [{ data, error }, { data: acessosD }, { data: errosD }] = await Promise.all([
+    sb.rpc("admin_saude"),
+    sb.rpc("admin_acessos"),
+    sb.from("erros_site").select("id, em, pagina, mensagem, detalhe, navegador, perfis(nome)").order("em", { ascending: false }).limit(60),
+  ]);
+  const acessos = (acessosD ?? []) as Acesso[];
+  const erros = (errosD ?? []) as unknown as ErroSite[];
   if (error || !data) return <div className="erro">Não foi possível ler a saúde do sistema: {error?.message}</div>;
   const s = data as Saude;
   const minutos = (iso: string) => Math.round((Date.parse(s.agora) - Date.parse(iso)) / 60000);
@@ -34,7 +46,7 @@ export default async function Sistema() {
       <div className="cabecalho">
         <div>
           <h1>Sistema</h1>
-          <p className="sub">Bastidores: como estão as sincronizações com o Flow, os agendamentos e o planner. Só o administrador vê esta página.</p>
+          <p className="sub">Bastidores: sincronizações com o Flow, agendamentos, <a href="#acessos">quem tem acesso</a>, <a href="#erros">erros das telas</a> e o planner. Só o administrador vê esta página.</p>
         </div>
       </div>
 
@@ -80,6 +92,59 @@ export default async function Sistema() {
             ))}</tbody>
           </table></div>
         )}
+      </section>
+
+      <section className="cartao" style={{ marginBottom: 16 }} id="acessos">
+        <h2 style={{ marginTop: 0 }}>Quem tem acesso</h2>
+        <p className="pequeno mudo" style={{ marginTop: -4 }}>Cada pessoa com login. "Vezes" conta as entradas (blocos de até 3 horas de uso); clique na pessoa para ver os dias.</p>
+        <div className="tabela-caixa"><table>
+          <thead><tr><th>Pessoa</th><th>Perfil</th><th>Último acesso</th><th>Últimos 30 dias</th></tr></thead>
+          <tbody>{acessos.map((a) => {
+            const ult = a.ultimo_acesso ?? a.ultimo_login;
+            return (
+              <tr key={a.id} className={a.ativo ? "" : "apagado"}>
+                <td>
+                  <details className="sist-acesso">
+                    <summary><b>{a.nome}</b><div className="pequeno mudo">{a.email ?? "sem e-mail"}</div></summary>
+                    {a.dias.length === 0 ? <p className="pequeno mudo">Nenhuma entrada registrada desde 06/12/2026.</p> : (
+                      <ul className="pequeno">{a.dias.map((d) => (
+                        <li key={d.dia}>{d.dia.split("-").reverse().join("/")}: {d.vezes} vez{d.vezes === 1 ? "" : "es"}, das {dataHora(d.primeiro).slice(-5)} às {dataHora(d.ultimo).slice(-5)}</li>
+                      ))}</ul>
+                    )}
+                  </details>
+                </td>
+                <td className="pequeno">{PAPEL[a.papel] ?? a.papel}{a.ativo ? "" : <div className="atrasado">desativado</div>}</td>
+                <td className="pequeno">{ult ? dataHora(ult) : <span className="atrasado">nunca entrou</span>}</td>
+                <td className="pequeno">{a.dias_30 ? `${a.dias_30} dia${a.dias_30 === 1 ? "" : "s"} · ${a.vezes_30} vez${a.vezes_30 === 1 ? "" : "es"}` : <span className="mudo">—</span>}</td>
+              </tr>
+            );
+          })}</tbody>
+        </table></div>
+        <p className="pequeno mudo" style={{ margin: "8px 0 0" }}>O histórico por dia começou em 06/12/2026; antes disso só existe o último login.</p>
+      </section>
+
+      <section className="cartao" style={{ marginBottom: 16 }} id="erros">
+        <h2 style={{ marginTop: 0 }}>Erros das telas <span className="contador">{erros.length}</span></h2>
+        {erros.length === 0 ? <p className="mudo">Nenhum erro registrado. 🎉</p> : (
+          <div className="tabela-caixa"><table>
+            <thead><tr><th>Quando</th><th>Quem</th><th>Tela</th><th>Erro</th></tr></thead>
+            <tbody>{erros.map((e) => (
+              <tr key={e.id}>
+                <td className="pequeno" style={{ whiteSpace: "nowrap" }}>{dataHora(e.em)}</td>
+                <td className="pequeno">{e.perfis?.nome ?? "—"}</td>
+                <td className="pequeno"><code>{e.pagina ?? "—"}</code></td>
+                <td className="pequeno"><details><summary>{e.mensagem}</summary>
+                  {e.detalhe && <pre className="sist-pre">{e.detalhe}</pre>}{e.navegador && <div className="mudo">{e.navegador}</div>}</details></td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+        <p className="pequeno mudo" style={{ margin: "8px 0 0" }}>Guardados por 90 dias. O mesmo erro da mesma pessoa conta uma vez a cada 10 minutos.</p>
+      </section>
+
+      <section className="cartao" style={{ marginBottom: 16 }} id="movimentos">
+        <h2 style={{ marginTop: 0 }}>Teste: movimentos bancários do Flow × conciliação</h2>
+        <TesteMovimentos mesPadrao={(() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); })()} />
       </section>
 
       <section className="cartao">

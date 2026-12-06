@@ -18,7 +18,7 @@ export default async function AClassificar() {
       <h1>A classificar</h1>
       <p className="sub">Jogue aqui vários arquivos de uma vez e depois escolha a empresa, a unidade e o tipo de cada um em <strong>Editar</strong>.</p>
       <div className="empresa-grade">
-        <div className="empresa-col"><EnviarArquivos unidadeId={null} tipos={tipos} titulo="Enviar para classificar" /></div>
+        <div className="empresa-col"><EnviarArquivos unidadeId={null} tipos={tipos.filter((t) => t.id !== "veiculos")} titulo="Enviar para classificar" /></div>
         <section className="cartao">
           <h2>Esperando classificação ({soltos.length})</h2>
           {soltos.length ? soltos.map((d) => (

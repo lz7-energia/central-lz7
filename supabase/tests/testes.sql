@@ -1373,3 +1373,41 @@ end $$;
 reset role;
 delete from public.com_docs where colecao = 'pedidos' and id = '2031-02'; delete from public.pedidos_venda where flow_id like 'PVC%';
 do $$ begin raise notice 'OK pedidos das comissões pela Central'; end $$;
+
+-- 46) Pacote parte 3: acessos, erros das telas e comparação dos movimentos bancários do Flow
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+select public.registrar_acesso(); select public.registrar_acesso();
+select public.registrar_erro('/teste', 'Erro de teste', 'pilha', 'navegador');
+select public.registrar_erro('/teste', 'Erro de teste', 'pilha', 'navegador');  -- repetido em 10 min: não grava
+do $$ begin
+  if exists (select 1 from public.acessos_dia) then raise exception 'equipe viu os acessos'; end if;
+  if exists (select 1 from public.erros_site) then raise exception 'equipe viu os erros'; end if;
+  begin perform public.admin_acessos(); raise exception 'equipe listou acessos'; exception when insufficient_privilege then null; end;
+  begin perform public.conc_comparar_movimentos('2031-05'); raise exception 'equipe comparou'; exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', false);
+do $$ begin
+  if (select vezes_30 from public.admin_acessos() where id = '11111111-1111-1111-1111-111111111111') <> 2 then raise exception 'acessos: %', (select dias from public.admin_acessos() where id = '11111111-1111-1111-1111-111111111111'); end if;
+  if (select count(*) from public.erros_site where mensagem = 'Erro de teste') <> 1 then raise exception 'erro repetido gravou de novo'; end if;
+end $$;
+reset role;
+insert into public.conc_docs (colecao, id, data) values ('conciliacoes', 'conc-teste',
+  '{"banco":"Sicoob","ini":"2031-05-01","fim":"2031-05-31","F":[["2031-05-02",15000,"A"],["2031-05-02",15000,"B"],["2031-05-03",-2050,"C"],["2031-05-04",999,"D"]]}');
+insert into public.flow_movimentos (flow_id, data, valor, banco, historico) values
+  ('m1', '2031-05-02', 150, 'SICOOB', 'A'), ('m2', '2031-05-02', 150, 'SICOOB', 'B'), ('m3', '2031-05-03', 20.50, 'SICOOB', 'C'),
+  ('m4', '2031-05-05', 7, 'SICOOB', 'E'), ('m5', '2031-05-02', 150, 'BB', 'X');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', false);
+do $$ declare r jsonb; c jsonb; begin
+  r := public.conc_comparar_movimentos('2031-05');
+  c := r->'conciliacoes'->0;
+  if c->>'banco_api' <> 'SICOOB' then raise exception 'banco escolhido: %', c; end if;
+  if (c->>'excel')::int <> 4 or (c->>'api')::int <> 4 or (c->>'iguais')::int <> 2 then raise exception 'contagem: %', c; end if;
+  if (c->>'sinal_invertido')::int <> 1 then raise exception 'sinal: %', c; end if;
+  if jsonb_array_length(c->'so_excel') <> 2 or jsonb_array_length(c->'so_api') <> 2 then raise exception 'diferenças: %', c; end if;
+  if (r->>'movimentos_api')::int <> 5 then raise exception 'total api'; end if;
+end $$;
+reset role;
+delete from public.conc_docs where id = 'conc-teste'; delete from public.flow_movimentos; delete from public.acessos_dia; delete from public.erros_site;
+do $$ begin raise notice 'OK acessos, erros e movimentos'; end $$;

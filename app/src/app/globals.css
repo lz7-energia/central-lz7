@@ -86,7 +86,7 @@ label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.92rem
 .obrig { color: var(--perigo); margin-left: 2px; }
 .campo { margin-bottom: 18px; }
 input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], input[type="password"], input[type="number"],
-input[type="date"], input[type="search"], select, textarea {
+input[type="date"], input[type="month"], input[type="search"], select, textarea {
   width: 100%; font: inherit; color: inherit; background: #fff;
   border: 1px solid #c9d2ce; border-radius: 8px; padding: 9px 12px;
 }
@@ -834,3 +834,18 @@ label.marcar input { width: auto; margin: 0; }
 .busca-grupo h2 { font-size: 1rem; margin: 0 0 8px; display: flex; align-items: center; gap: 6px; }
 .busca-grupo ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .busca-grupo li { display: flex; flex-direction: column; }
+.sist-acesso summary { cursor: pointer; list-style: none; }
+.sist-acesso summary::-webkit-details-marker { display: none; }
+.sist-acesso ul { margin: 6px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; }
+.sist-pre { white-space: pre-wrap; font-size: 0.78rem; max-height: 240px; overflow: auto; background: var(--fundo, #f4f6f5); padding: 8px; border-radius: 6px; }
+tr.apagado td { opacity: 0.55; }
+
+/* Resumo da diretoria */
+.link-discreto { margin-left: 8px; font-size: 0.9rem; color: var(--marca, #124735); font-weight: 600; }
+.resumo-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.resumo-cartao { display: flex; flex-direction: column; gap: 6px; padding: 20px; background: #fff; border: 1px solid #dde4e1; border-radius: 14px; color: var(--texto); text-decoration: none; transition: box-shadow .15s; }
+.resumo-cartao:hover { box-shadow: 0 4px 14px rgba(18, 71, 53, .12); }
+.resumo-cartao.alerta { border-left: 4px solid #d9822b; }
+.resumo-titulo { font-size: 0.85rem; color: #5b6b65; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.resumo-valor { font-size: 1.7rem; font-weight: 700; color: #124735; }
+.resumo-sub { font-size: 0.88rem; color: #5b6b65; }

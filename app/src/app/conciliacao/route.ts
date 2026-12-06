@@ -61,6 +61,7 @@ ${barra.html}
 <script src="/colab-app/vendor/jspdf.plugin.autotable.min.js"></script>
 <script src="/colab-app/vendor/pdf.min.js"></script>
 <script src="/colab-app/vendor/supabase.js"></script>
+<script src="/erros.js?v=1"></script>
 <script src="/sessao.js?v=1"></script>
 <script>window.__CENTRAL=${json(central)};</script>
 <script src="/conc-app/central-conc.js?v=${VERSAO}"></script>
