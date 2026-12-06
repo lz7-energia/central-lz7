@@ -69,15 +69,26 @@ export function mesAtual(hoje: string) {
 }
 
 /**
- * Nome para mostrar: apelido do Flow → razão social → código do projeto (que no Flow já traz o nome,
- * ex.: "WB260131COL - SILAS EMANOEL MORAIS (9.76 KWp)"). As linhas de apoio só aparecem se acrescentarem algo.
+ * Tira do nome o código do projeto que o Flow põe na frente e a potência no fim:
+ * "WB260131COL - SILAS EMANOEL MORAIS (9.76 KWp)" → "SILAS EMANOEL MORAIS".
+ */
+export function semCodigo(v: string | null | undefined) {
+  return (v ?? "")
+    .replace(/^\s*[A-Z]{2}\d{6}[A-Z]{2,4}\s*[-–—:]?\s*/i, "")
+    .replace(/\s*\([^)]*k\s*wp[^)]*\)\s*$/i, "")
+    .trim();
+}
+
+/**
+ * Nome para mostrar: apelido do Flow → razão social → código do projeto, sem o código e a potência na frente/no fim
+ * (o código vai para a linha de apoio). As linhas de apoio só aparecem se acrescentarem algo.
  */
 export function nomesDoCliente(t: { cliente_apelido: string | null; cliente: string | null; codigo_projeto: string | null }) {
   const limpo = (v: string | null) => (v ?? "").trim();
-  const principal = limpo(t.cliente_apelido) || limpo(t.cliente) || limpo(t.codigo_projeto) || "Cliente não identificado";
+  const principal = semCodigo(t.cliente_apelido) || semCodigo(t.cliente) || limpo(t.cliente_apelido) || limpo(t.codigo_projeto) || "Cliente não identificado";
   const vistos = [principal.toLowerCase()];
   const apoio: string[] = [];
-  for (const v of [limpo(t.cliente), limpo(t.codigo_projeto)]) {
+  for (const v of [semCodigo(t.cliente), limpo(t.codigo_projeto)]) {
     const baixo = v.toLowerCase();
     if (v && !vistos.some((x) => x.includes(baixo))) {
       apoio.push(v);
@@ -85,6 +96,22 @@ export function nomesDoCliente(t: { cliente_apelido: string | null; cliente: str
     }
   }
   return { principal, apoio };
+}
+
+/** "SILAS EMANOEL MORAIS" → "Silas Emanoel Morais" (de/da/do/dos/das/e em minúsculo). */
+export function nomeProprio(v: string) {
+  return v.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase())
+    .replace(/\s(De|Da|Do|Dos|Das|E)\s/g, (m) => m.toLowerCase());
+}
+
+/** Mensagem de cobrança pelo WhatsApp, com o nome do cliente (não o código). */
+export function mensagemCobranca(t: { nome_exibicao?: string | null; cliente_apelido: string | null; cliente: string | null; codigo_projeto: string | null;
+  valor_aberto: number; vencimento: string | null }) {
+  const nome = nomeProprio(semCodigo(t.nome_exibicao) || nomesDoCliente(t).principal);
+  const valor = Number(t.valor_aberto || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const venc = t.vencimento ? `, com vencimento em ${t.vencimento.slice(8, 10)}/${t.vencimento.slice(5, 7)}/${t.vencimento.slice(0, 4)}` : "";
+  return `Olá, ${nome}! Tudo bem? Aqui é da LZ7 Energia. Consta em aberto uma parcela de ${valor}${venc}. `
+    + "Conseguimos combinar a data do pagamento? Se já pagou, pode desconsiderar e, se puder, nos mande o comprovante. Obrigado!";
 }
 
 export type Periodo = "dia" | "semana" | "mes" | "ano" | "todos" | "personalizado";

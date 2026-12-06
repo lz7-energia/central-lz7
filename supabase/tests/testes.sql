@@ -1097,6 +1097,7 @@ delete from public.obra_obras where codigo = 'WB260600AAA';
 do $$ begin raise notice 'OK contrato do admin'; end $$;
 
 -- 35) Petição inicial de cobrança: lista do dia, visto/anotação contam, só finaliza com tudo feito
+select set_config('app.dia_teste', '2026-12-07', false);  -- uma segunda-feira (a petição é só de seg a sex)
 insert into public.titulos_receber (flow_id, valor, valor_recebido, vencimento) values
   ('PT1', 100, 0, current_date - 10), ('PT2', 100, 0, current_date - 5), ('PT3', 100, 0, current_date - 3), ('PT4', 100, 0, current_date + 3);
 insert into public.cobranca_notas (titulo_flow_id, situacao, previsao) values ('PT3', 'sem_contato', current_date + 7);  -- com previsão: fora
@@ -1128,6 +1129,16 @@ do $$ begin
   begin perform public.cobranca_marcar_visto(array['PT1']); raise exception 'obras marcou visto'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;
+-- sábado: lista vazia e não inicia
+select set_config('app.dia_teste', '2026-12-05', false);
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  if exists (select 1 from public.cobranca_peticao_lista()) then raise exception 'petição no sábado'; end if;
+  begin perform public.cobranca_peticao_iniciar(); raise exception 'iniciou no sábado'; exception when invalid_parameter_value then null; end;
+end $$;
+reset role;
+select set_config('app.dia_teste', '', false);
 delete from public.cobranca_peticoes; delete from public.titulos_receber where flow_id like 'PT%';
 do $$ begin raise notice 'OK petição de cobrança'; end $$;
 
@@ -1211,3 +1222,34 @@ do $$ begin if exists (select 1 from public.fiscal_conferencia) then raise excep
 reset role;
 delete from public.fiscal_conferencia;
 do $$ begin raise notice 'OK conferência fiscal'; end $$;
+
+-- 42) Notas a emitir: "Ocultar todas" esconde o que está na lista; nota nova volta a contar; "Mostrar todas" desfaz
+insert into public.pedidos_venda (flow_id, numero, codigo_projeto, cliente, valor_total) values ('PVL1', '9001', 'SP000901ABC', 'Lote Um', 100);
+insert into public.ordens_servico (flow_id, pedido_flow_id, status, status_desde) values ('OSL1', 'PVL1', 'Obra concluída.', now() - interval '2 days');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ declare n int; begin
+  if not exists (select 1 from public.notas_a_emitir where chave = 'PVL1') then raise exception 'lote: nota não está na lista'; end if;
+  n := public.notas_ocultar_todas();
+  if n < 1 or exists (select 1 from public.notas_a_emitir) then raise exception 'ocultar todas: %', n; end if;
+  if not exists (select 1 from public.notas_a_emitir_todas where chave = 'PVL1') then raise exception 'todas perdeu a nota'; end if;
+  if (select oculto_por from public.notas_ocultas_lote where chave = 'PVL1') is null then raise exception 'quem ocultou'; end if;
+end $$;
+reset role;
+insert into public.pedidos_venda (flow_id, numero, codigo_projeto, cliente, valor_total) values ('PVL2', '9002', 'SP000902ABC', 'Lote Dois', 100);
+insert into public.ordens_servico (flow_id, pedido_flow_id, status, status_desde) values ('OSL2', 'PVL2', 'Obra concluída.', now());
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  if (select count(*) from public.notas_a_emitir) <> 1 or not exists (select 1 from public.notas_a_emitir where chave = 'PVL2') then raise exception 'nota nova não voltou'; end if;
+  begin insert into public.notas_ocultas_lote (chave) values ('x'); raise exception 'gravou direto no lote'; exception when insufficient_privilege then null; end;
+  perform public.notas_mostrar_todas();
+  if not exists (select 1 from public.notas_a_emitir where chave = 'PVL1') then raise exception 'mostrar todas'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', false);
+do $$ begin
+  begin perform public.notas_ocultar_todas(); raise exception 'obras ocultou'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+delete from public.ordens_servico where flow_id in ('OSL1', 'OSL2'); delete from public.pedidos_venda where flow_id in ('PVL1', 'PVL2');
+do $$ begin raise notice 'OK ocultar todas as notas'; end $$;

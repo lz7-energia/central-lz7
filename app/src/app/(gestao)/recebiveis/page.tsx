@@ -24,7 +24,9 @@ export default async function Recebiveis({ searchParams }: { searchParams: Promi
   const sb = await supabaseUsuario();
   const hoje = hojeSP();
 
-  const [{ data, error }, { data: atualizacoes }, { data: sinc }, { data: sits }, { data: pets }, { data: listaPet }, { data: ints }] = await Promise.all([
+  const dow = new Date(`${hoje}T12:00:00Z`).getUTCDay();
+  const fimDeSemana = dow === 0 || dow === 6;
+  const [{ data, error }, { data: atualizacoes }, { data: sinc }, { data: sits }, { data: pets }, { data: listaPet }, { data: ints }, { data: fones }] = await Promise.all([
     todasAsLinhas<Recebivel>((de, ate) => sb.from("recebiveis").select("*").order("flow_id").range(de, ate)),
     sb.from("cobranca_atualizacoes").select("*").order("concluida_em", { ascending: false }).limit(6),
     sb.from("titulos_receber").select("sincronizado_em").order("sincronizado_em", { ascending: false }).limit(1),
@@ -33,13 +35,20 @@ export default async function Recebiveis({ searchParams }: { searchParams: Promi
     sb.rpc("cobranca_peticao_lista"),
     todasAsLinhas<{ titulo_flow_id: string } & Interacao>((de, ate) =>
       sb.from("cobranca_ultima_interacao").select("titulo_flow_id, em, tipo, por").order("titulo_flow_id").range(de, ate)),
+    todasAsLinhas<{ flow_id: string; telefone: string }>((de, ate) =>
+      sb.from("clientes_flow").select("flow_id, telefone").not("telefone", "is", null).order("flow_id").range(de, ate)),
   ]);
+  // telefone (para o WhatsApp) só dos clientes com título em aberto
+  const emAberto = new Set(data.filter((t) => t.estado === "vencido" || t.estado === "a_vencer").map((t) => t.id_cliente));
+  const telefones: Record<string, string> = Object.fromEntries(fones
+    .filter((f) => emAberto.has(f.flow_id) && f.telefone.replace(/\D/g, "").length >= 10).map((f) => [f.flow_id, f.telefone]));
   // Petição de cobrança: a de hoje e a do dia útil anterior, se não foi finalizada (ou nem feita, depois que a rotina começou a ser usada)
   const peticoes = (pets ?? []) as Peticao[];
   const ant = diaUtilAnterior(hoje);
   const pAnt = peticoes.find((p) => p.dia === ant);
   const usada = peticoes.some((p) => p.dia < ant);
-  const peticao: EstadoPeticao = {
+  // sábado e domingo não têm petição (nem aviso da de sexta)
+  const peticao: EstadoPeticao = fimDeSemana ? { hoje: null, anterior: null, lista: {} } : {
     hoje: peticoes.find((p) => p.dia === hoje) ?? null,
     anterior: pAnt ? (pAnt.finalizada_em ? null : { dia: ant, iniciada: true, faltaram: null }) : usada ? { dia: ant, iniciada: false, faltaram: null } : null,
     lista: Object.fromEntries(((listaPet ?? []) as { flow_id: string; feito: boolean }[]).map((l) => [l.flow_id, l.feito])),
@@ -74,7 +83,8 @@ export default async function Recebiveis({ searchParams }: { searchParams: Promi
         )}
       </div>
       <Tabela key={`${abaInicial}|${q.busca ?? ""}|${q.peticao ?? ""}`} titulos={titulos} historico={historico} situacoes={(sits ?? []) as Situacao[]} podeEditar={!!perfil} hoje={hoje}
-        abaInicial={abaInicial} buscaInicial={q.busca?.slice(0, 100)} peticao={peticao} interacoes={interacoes} soPeticaoInicial={q.peticao === "1"} />
+        abaInicial={abaInicial} buscaInicial={q.busca?.slice(0, 100)} peticao={peticao} interacoes={interacoes} soPeticaoInicial={q.peticao === "1"}
+        telefones={telefones} fimDeSemana={fimDeSemana} />
     </>
   );
 }

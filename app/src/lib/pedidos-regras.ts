@@ -74,12 +74,4 @@ export function diarias(entrada?: string, saida?: string) {
 }
 
 /** Telefone para o wa.me (só dígitos, com 55). */
-export function foneWhats(t?: string | null) {
-  const d = String(t || "").replace(/\D/g, "");
-  if (!d) return null;
-  return d.startsWith("55") && d.length >= 12 ? d : `55${d}`;
-}
-export function linkWhats(tel: string | null | undefined, texto: string) {
-  const f = foneWhats(tel);
-  return `https://wa.me/${f ?? ""}?text=${encodeURIComponent(texto)}`;
-}
+export { foneWhats, linkWhats } from "@/lib/whats";

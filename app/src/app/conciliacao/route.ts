@@ -4,12 +4,14 @@ import { pessoaConc } from "@/lib/conciliacao";
 import { perfilAtual } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+import { barraCentral } from "@/lib/barra-central";
 
 // Página própria com o CSS e o JS da plataforma de Conciliação Bancária (regras iguais; melhorias marcadas "Central:" no JS),
 // fora do layout da Central. Bibliotecas de /colab-app/vendor (mesmas versões do CDN original); adaptador /conc-app/central-conc.js.
 const VERSAO = "4";
 const json = (x: unknown) => JSON.stringify(x).replace(/</g, "\\u003c");
 
+const barra = barraCentral("Conciliação bancária", { href: "/area/financeiro", rotulo: "Financeiro" });
 export async function GET(req: Request) {
   const p = await pessoaConc();
   if (!p) {
@@ -27,17 +29,18 @@ export async function GET(req: Request) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Conciliação Bancária · Central LZ7</title>
+<title>Conciliação bancária · Central LZ7</title>
 <link rel="icon" href="/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/conc-app/conciliacao.css?v=${VERSAO}">
-<style>.voltar-central{color:inherit;text-decoration:none;font-weight:600}.voltar-central:hover{text-decoration:underline}</style>
+${barra.css}
 </head>
 <body>
+${barra.html}
 <header class="top">
   <div class="wrap">
-    <div class="brand"><span><a href="/area/financeiro" class="voltar-central">‹ Central</a> · LZ7 Energia · Controladoria</span><h1>Conciliação Bancária</h1></div>
+    <div class="brand"><span>LZ7 Energia · Controladoria</span><h1>Conciliação Bancária</h1></div>
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" id="tab-conc" data-act="tab" data-tab="conc" aria-selected="true">Conciliar</button>
       <button class="tab" role="tab" id="tab-hist" data-act="tab" data-tab="hist" aria-selected="false">Histórico</button>

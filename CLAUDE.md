@@ -77,6 +77,9 @@ apareceu pedido novo; pedido existente mantém o `valor_total` gravado). Com ped
   desde quando está pronto, categoria FIS (`lib/notas-planner.ts`); refeita a cada ação da tela e pelo agendador do planner (15 min);
   some quando a nota aparece, o card é ocultado ou "Já tem nota". Link `/painel?busca=<código>`.
 - Card "Canceladas e cartas de correção" saiu (decisão do usuário: não vão ter).
+- **Ocultar todas** (06/12/2026, migração `20261206000045_pacote_parte1.sql`): `notas_ocultar_todas()` grava as chaves da lista atual em
+  `notas_ocultas_lote`; `notas_a_emitir` = `notas_a_emitir_todas` menos o lote (some da lista, do card da Início e do planner). Chave nova
+  volta a contar. Aba Ocultos mostra o lote e "Mostrar todas de novo" (`notas_mostrar_todas()`).
 
 Regras do pedido de venda (base das fontes `flow` e Emitidas):
 
@@ -100,7 +103,9 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   (vira o `prazo`, que o solicitante vê como "Previsão") e põe quem aceitou como responsável; recusar exige motivo
   (vai por e-mail e aparece na consulta do solicitante). Ação `responderPedido`.
 - Aprovação do gestor por link no e-mail: **desligada em todos os tipos** (decisão de 10/11/2026; aprovações são raras e combinadas direto com os gestores). O recurso existe e pode ser religado por tipo (`tipos_pedido.exige_aprovacao`).
-- Proteção do formulário aberto: limite de envios e verificação anti-robô.
+- Proteção do formulário aberto: limite de envios e verificação anti-robô (Turnstile; só liga com `TURNSTILE_SECRET_KEY` e
+  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` na Vercel — em 06/12/2026 ainda não configuradas).
+- **Link geral do portal** (`components/LinkPortalGeral.tsx`): no topo de `/pedidos` e `/pedidos/links`, com Copiar, Mandar por WhatsApp e Abrir.
 - **Tipos de pedido** (`/pedidos/tipos`): a equipe cria, edita e exclui tipos e as perguntas de cada um (texto curto/longo, valor, data,
   lista de opções, anexo). Chave da pergunta antiga é mantida. Excluir (`excluir_tipo_pedido`): sem pedidos apaga; com pedidos só sai do portal ("Voltar ao portal").
 - **Concluir e link de acompanhamento** (página do pedido): "Marcar como feito e pronto" conclui e manda e-mail com link ao solicitante;
@@ -154,6 +159,12 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   (seg–sex) não finalizado (ou não feito, depois que a rotina começou) aparece como aviso no dia seguinte. Lembrete no Meu dia até finalizar.
   Coluna **Última interação** nos vencidos (view `cobranca_ultima_interacao`; ordenar = mais tempo sem interação primeiro) e filtro
   "Sem interação há 3+/7+/15+/30+ dias" e "Só os da petição" (`/recebiveis?peticao=1`). A vencer **hoje**: etiqueta "Vence hoje · lembrar o cliente".
+  **Só de segunda a sexta** (06/12/2026): `dia_util_sp()` (nos testes, `app.dia_teste`); sábado/domingo a lista vem vazia, não inicia e a tela só
+  mostra uma linha.
+- **Tabela dos vencidos sem rolar para os lados** (06/12/2026): colunas Cliente · Atraso (com "venceu dd/mm" e previsão) · Em aberto · Cobrança ·
+  motivo · Última interação; ações = Atualizar, **WhatsApp** e menu "⋯" (`MenuMais`, posição fixa: Dar baixa, financiamento, Editar nome, tarefa, Excluir).
+  WhatsApp: telefone do `clientes_flow` (só dos clientes com título em aberto), mensagem `mensagemCobranca` com o nome do cliente (não o código);
+  nos vencidos também marca "visto hoje". Nome do cliente sem o código do projeto e a potência (`semCodigo` em `nomesDoCliente`; código vai para a linha de apoio).
 - Planilha: `/recebiveis/exportar?aba=vencidos|a_vencer|recebidos&periodo=dia|semana|mes|ano|todos|personalizado[&de=&ate=]` (CSV, padrão Excel pt-BR).
 
 ### Clientes (`/clientes`, menu do topo)
@@ -514,7 +525,13 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
 - Cada área e cada módulo tem ícone próprio (`lib/areas.tsx`: `IconeArea`, `IconeModulo`).
 - **Cada pessoa arruma os próprios cards** (áreas na Início, módulos em cada área): botão "Reorganizar" (arrastar ou setas),
   "Voltar ao padrão". Tabela `tela_ordem` (uma linha por pessoa, RLS só a própria), `lib/ordem.ts` (`aplicarOrdem`; módulo novo vai para o fim).
-- **Meu dia** na Início (`lib/meu-dia.ts`): tarefas do planner atrasadas e de hoje (pelas mesmas regras `Regras.curOcc`; sem os
+- **Busca geral** (06/12/2026): lupa no topo da Administrativa → `/busca?q=` (clientes, projetos/pedidos de venda, protocolos do portal, placas,
+  colaboradores, notas fiscais, documentos, candidatos; 8 por grupo, sob o RLS de quem busca).
+- **Card do Financeiro** na Início: quanto vence hoje no contas a receber e quanto há para pagar hoje (pedidos do portal com valor até hoje, não pagos).
+- **Barra da Central** (`lib/barra-central.ts`) no topo das páginas próprias Comissões, Financiamento, Conciliação e Planner (logo, módulo, volta);
+  títulos das abas no padrão "<tela> · Central LZ7".
+- **Meu dia** na Início (`lib/meu-dia.ts`): para quem cuida do Financeiro (`setores.planner_pessoas` do financeiro, ou todos), resumo dos
+  valores a pagar hoje e dos títulos que vencem hoje; tarefas do planner atrasadas e de hoje (pelas mesmas regras `Regras.curOcc`; sem os
   acompanhamentos `soCentral`; com "↗ abrir" quando a tarefa tem `link`), pedidos sob minha responsabilidade com previsão hoje ou vencida,
   pedidos novos esperando aceite e previsões de pagamento combinadas para hoje (Recebíveis, abre a ficha do cliente).
 - Página `/perfil` (equipe e diretoria): foto (bucket público `fotos-perfil`, pasta = id da pessoa, reduzida no navegador),
