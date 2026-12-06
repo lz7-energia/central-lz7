@@ -63,7 +63,7 @@ export async function refletirPedidos() {
     sb.from("perfis").select("id, papel").eq("ativo", true),
     sb.from("pedidos")
       .select("id, protocolo, status, prazo, setor_id, valor, beneficiado, dados, tipos_pedido(nome, categoria, regra, campos), solicitantes(nome)")
-      .in("status", ["aberto", "em_andamento", "aguardando"]).is("pago_em", null).limit(2000),
+      .in("status", ["aberto", "em_andamento", "aguardando"]).is("pago_em", null).is("folha_comp", null).limit(2000),
     sb.from("planner_tasks").select("id, user_id").like("id", `${PREFIXO}%`),
   ]);
   const ativos = new Map((equipe || []).map((p) => [p.id, p.papel as string]));

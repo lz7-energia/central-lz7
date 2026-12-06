@@ -238,4 +238,72 @@
         multas.map((x) => `<a href="/frota/${esc(x.veiculo_id)}" target="_top">${fd(x.data_infracao)}${x.valor ? " · " + brl(x.valor) : ""}${x.descricao ? " · " + esc(x.descricao) : ""}</a>`).join("; ") + `</div>` : "") +
       `</div>`;
   };
+
+  // Ficha completa (06/12/2026): comissões, pedidos do portal, conta de colaboradores e candidato de origem (colab_ficha_central).
+  // A ficha é desenhada de forma síncrona pela plataforma; a caixa entra vazia e é preenchida quando a consulta volta.
+  const fichaCache = new Map();
+  window.centralFichaHtml = function (c) {
+    const ph = `<div class="box" data-central-ficha="${esc(c.id)}" style="display:flex;flex-direction:column;gap:8px"><div class="h3"><span>Na Central</span></div><div class="note">Carregando…</div></div>`;
+    const preencher = (d) => {
+      document.querySelectorAll(`[data-central-ficha="${CSS.escape(c.id)}"]`).forEach((el) => { el.outerHTML = htmlFicha(c, d); });
+    };
+    if (fichaCache.has(c.id)) { const d = fichaCache.get(c.id); setTimeout(() => preencher(d), 0); }
+    sb.rpc("colab_ficha_central", { p_colab: c.id }).then(({ data, error }) => { if (error) return; fichaCache.set(c.id, data || {}); preencher(data || {}); });
+    return ph;
+  };
+  function htmlFicha(c, d) {
+    const brl = (v) => (v == null ? "—" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
+    const fd = (x) => (x ? String(x).slice(0, 10).split("-").reverse().join("/") : "");
+    const mes = (k) => { const [a, m] = String(k).split("-"); return `${["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"][+m - 1]}/${a.slice(2)}`; };
+    const st = { aberto: "aberto", em_andamento: "em andamento", aguardando: "aguardando", aguardando_aprovacao: "esperando o gestor", concluido: "concluído", recusado: "recusado", cancelado: "cancelado" };
+    const partes = [];
+    if (d.comissoes && d.comissoes.length) partes.push(`<div><b>Comissões</b> ${d.comissoes.map((x) => `<a href="/comissoes#apuracao&colab=${encodeURIComponent(c.id)}&mes=${esc(x.comp)}" target="_top" class="pill neu" style="text-decoration:none">${mes(x.comp)} · ${brl(x.a_pagar)}</a>`).join(" ")}</div>`);
+    if (d.pedidos && d.pedidos.length) partes.push(`<div><b>Pedidos do portal</b><div class="note" style="display:flex;flex-direction:column;gap:2px;margin-top:2px">${d.pedidos.map((x) => `<a href="/pedidos/${esc(x.id)}" target="_top">${esc(x.protocolo)} · ${esc(x.tipo)}${x.valor ? " · " + brl(x.valor) : ""} · ${esc(st[x.status] || x.status)} · ${fd(x.criado_em)}</a>`).join("")}</div></div>`);
+    if (d.conta && d.conta.length) partes.push(`<div><b>Conta de colaboradores</b><div class="note" style="display:flex;flex-direction:column;gap:2px;margin-top:2px">${d.conta.map((x) => `<a href="/conta-colaboradores" target="_top">${esc(x.motivo)} · ${brl(x.valor)}${x.parcelas > 1 ? ` em ${x.parcelas}×` : ""} · ${mes(x.desde)}${x.ate && x.ate !== x.desde ? " a " + mes(x.ate) : ""}</a>`).join("")}</div></div>`);
+    if (d.candidato) partes.push(`<div><b>Recrutamento</b> <a href="/rh/candidatos/${esc(d.candidato.id)}" target="_top">${esc(d.candidato.vaga || "vaga")}${d.candidato.contratado_em ? " · contratado em " + fd(d.candidato.contratado_em) : ""}</a></div>`);
+    return `<div class="box" style="display:flex;flex-direction:column;gap:8px"><div class="h3"><span>Na Central</span></div>${partes.join("") || '<div class="note">Sem comissões, pedidos, descontos ou candidatura ligados a esta pessoa.</div>'}</div>`;
+  }
+
+  // Sugestão ao cadastrar um colaborador novo: contratados no Recrutamento que ainda não estão na folha.
+  window.centralSugerirRH = async function (ov) {
+    const { data } = await sb.rpc("rh_contratados_recentes");
+    if (!data || !data.length || !ov.isConnected) return;
+    const corpo = ov.querySelector(".mb") || ov;
+    const box = document.createElement("div");
+    box.className = "box";
+    box.style.cssText = "display:flex;flex-direction:column;gap:6px;margin-bottom:12px";
+    const fd = (x) => (x ? String(x).split("-").reverse().join("/") : "");
+    box.innerHTML = `<div class="h3"><span>Contratados recentemente no RH</span></div><div class="note">Clique para preencher o cadastro com os dados do candidato.</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${data.map((x, i) => `<button type="button" class="btn sm" data-rh="${i}">${esc(x.nome)} · ${esc([x.cargo, x.local].filter(Boolean).join(" "))}${x.contratado_em ? " · " + fd(x.contratado_em) : ""}</button>`).join("")}</div>`;
+    corpo.prepend(box);
+    const pôr = (sel, v) => { const el = ov.querySelector(sel); if (el && v != null && v !== "" && !el.value) { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); } };
+    box.querySelectorAll("[data-rh]").forEach((b) => (b.onclick = () => {
+      const x = data[+b.dataset.rh];
+      pôr("#c_nome", x.nome); pôr("#c_telP", x.whatsapp); pôr("#c_emP", x.email); pôr("#c_adm", x.contratado_em);
+      const cargo = ov.querySelector("#c_cargo");
+      if (cargo && x.cargo && !cargo.value) {
+        const op = [...cargo.options].find((o) => o.value.toLowerCase() === String(x.cargo).toLowerCase());
+        if (op) { cargo.value = op.value; } else if ([...cargo.options].some((o) => o.value === "__novo")) { cargo.value = "__novo"; cargo.dispatchEvent(new Event("change")); pôr("#c_cargoNovo", x.cargo); }
+      }
+      box.querySelectorAll("[data-rh]").forEach((y) => y.classList.toggle("pri", y === b));
+    }));
+  };
+
+  // Atalho vindo de outra tela: /colaboradores#colab=<id> abre a ficha da pessoa.
+  function abrirPeloEndereco() {
+    const m = /colab=([^&]+)/.exec(location.hash || "");
+    if (!m) return;
+    const id = decodeURIComponent(m[1]); let n = 0;
+    const t = setInterval(() => {
+      n++;
+      /* S e verColab do script original (expostos em window.__colab) */
+      const P = window.__colab;
+      if (P && P.S.colab && P.S.colab.length && document.querySelector("#app:not([hidden])")) {
+        clearInterval(t); try { P.verColab(id); } catch (e) { /* pessoa não encontrada */ }
+        history.replaceState(null, "", location.pathname);
+      } else if (n > 80) clearInterval(t);
+    }, 250);
+  }
+  abrirPeloEndereco();
+  window.addEventListener("hashchange", abrirPeloEndereco);
 })();

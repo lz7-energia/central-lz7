@@ -10,8 +10,9 @@ export type Conta = {
 };
 const mesBR = (c: string) => `${c.slice(5, 7)}/${c.slice(0, 4)}`;
 
-export function FormConta({ colabs, competenciaPadrao, editando, onFim }: {
-  colabs: { id: string; nome: string }[]; competenciaPadrao: string; editando?: Conta | null; onFim?: () => void;
+export type Inicial = { colab?: string; valor?: string; motivo?: string };
+export function FormConta({ colabs, competenciaPadrao, editando, onFim, inicial }: {
+  colabs: { id: string; nome: string }[]; competenciaPadrao: string; editando?: Conta | null; onFim?: () => void; inicial?: Inicial;
 }) {
   const [estado, acao, salvando] = useActionState<EstadoConta, FormData>(async (s, f) => {
     const r = await salvarConta(s, f);
@@ -25,7 +26,7 @@ export function FormConta({ colabs, competenciaPadrao, editando, onFim }: {
       <div className="linha-campos">
         <div className="campo" style={{ flex: 2 }}>
           <label htmlFor="colab_id">Pessoa descontada</label>
-          <select id="colab_id" name="colab_id" required defaultValue={editando?.colab_id ?? ""}>
+          <select id="colab_id" name="colab_id" required defaultValue={editando?.colab_id ?? inicial?.colab ?? ""}>
             <option value="" disabled>Escolha…</option>
             {colabs.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
           </select>
@@ -33,12 +34,12 @@ export function FormConta({ colabs, competenciaPadrao, editando, onFim }: {
         <div className="campo">
           <label htmlFor="valor">Valor descontado (R$)</label>
           <input id="valor" name="valor" required inputMode="decimal" placeholder="0,00"
-            defaultValue={editando ? String(editando.valor).replace(".", ",") : ""} />
+            defaultValue={editando ? String(editando.valor).replace(".", ",") : inicial?.valor ?? ""} />
         </div>
       </div>
       <div className="campo">
         <label htmlFor="motivo">Motivo (aparece no recibo)</label>
-        <input id="motivo" name="motivo" required maxLength={300} defaultValue={editando?.motivo ?? ""} placeholder="Ex.: multa de trânsito, uniforme extra" />
+        <input id="motivo" name="motivo" required maxLength={300} defaultValue={editando?.motivo ?? inicial?.motivo ?? ""} placeholder="Ex.: multa de trânsito, uniforme extra" />
       </div>
       <div className="linha-campos">
         <div className="campo">
@@ -63,8 +64,8 @@ export function FormConta({ colabs, competenciaPadrao, editando, onFim }: {
   );
 }
 
-export function TelaConta({ contas, colabs, competenciaPadrao, podeEditar }: {
-  contas: Conta[]; colabs: { id: string; nome: string }[]; competenciaPadrao: string; podeEditar: boolean;
+export function TelaConta({ contas, colabs, competenciaPadrao, podeEditar, inicial }: {
+  contas: Conta[]; colabs: { id: string; nome: string }[]; competenciaPadrao: string; podeEditar: boolean; inicial?: Inicial;
 }) {
   const [editando, setEditando] = useState<Conta | null>(null);
   const [pendente, iniciar] = useTransition();
@@ -73,7 +74,8 @@ export function TelaConta({ contas, colabs, competenciaPadrao, podeEditar }: {
   const lista = contas.filter((c) => !busca || [c.nome, c.motivo].some((x) => x.toLowerCase().includes(busca.toLowerCase())));
   return (
     <>
-      {podeEditar && <FormConta colabs={colabs} competenciaPadrao={competenciaPadrao} editando={editando} onFim={() => setEditando(null)} />}
+      {podeEditar && <FormConta colabs={colabs} competenciaPadrao={competenciaPadrao} editando={editando} onFim={() => setEditando(null)} inicial={editando ? undefined : inicial} />}
+      {podeEditar && inicial?.motivo && !editando && <p className="pequeno mudo" style={{ marginTop: -8 }}>Desconto preenchido a partir da Frota: confira e clique em salvar.</p>}
       {msg.erro && <div className="erro">{msg.erro}</div>}
       {msg.ok && <div className="ok">{msg.ok}</div>}
       <div className="filtros"><input type="search" placeholder="Buscar pessoa ou motivo" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>

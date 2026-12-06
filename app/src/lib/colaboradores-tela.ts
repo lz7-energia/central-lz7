@@ -14,7 +14,9 @@ export const TELA = `
   <header class="top"><div class="wrap topin">
     <a class="brand" href="/inicio" title="Voltar para a Central"><img class="logo-img" src="/logo-lz7-branco.png" alt="LZ7"><span class="mod">Colaboradores e folha</span></a>
     <span class="topbtn" id="perfilBtn" title="Usuário logado na Central" style="display:flex;align-items:center;gap:6px"></span>
-    <a class="topbtn" href="/inicio" style="margin-left:6px;text-decoration:none">‹ Central</a>
+    <a class="topbtn" href="/comissoes" style="margin-left:6px;text-decoration:none;border-color:transparent">Comissões</a>
+    <a class="topbtn" href="/rh" style="text-decoration:none;border-color:transparent">Vagas e candidatos</a>
+    <a class="topbtn" href="/area/rh" style="text-decoration:none">‹ RH</a>
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" data-tab="colab" aria-selected="true">Colaboradores</button>
       <button class="tab" role="tab" data-tab="pag" aria-selected="false">Pagamentos</button>

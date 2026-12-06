@@ -185,6 +185,42 @@
     a.insertAdjacentElement("afterend", f);
     return true;
   };
+  /* ---------- pedidos do mês vindos da Central (cópia do Flow), no formato da planilha (cabeçalho + linhas) ---------- */
+  window.centralPedidosDaCentral = async function (mes) {
+    const { data, error } = await sb.rpc("com_pedidos_central", { p_mes: mes });
+    if (error) throw new Error("Não foi possível ler os pedidos da Central: " + error.message);
+    const cab = ["ID do pedido", "Número do pedido", "Cliente", "Código do cliente", "Código do projeto", "Valor total", "Consultor 1",
+                 "Situação", "Etapa da OS", "Data de emissão", "Data de aprovação", "Data de cancelamento"];
+    const br = (d) => (d ? d.split("-").reverse().join("/") : "");
+    return [cab, ...(data || []).map((r) => [r.id, r.numero, r.cliente, r.codigo_cliente, r.codigo_projeto, Number(r.valor_total || 0), r.consultor || "",
+      r.situacao || "", r.etapa_os || "", br(r.data_emissao), br(r.data_aprovacao), br(r.data_cancelamento)])];
+  };
+
+  /* ---------- atalho vindo da folha: /comissoes#apuracao&colab=<id>&mes=AAAA-MM abre o detalhe da pessoa ---------- */
+  function abrirPeloEndereco() {
+    const h = location.hash || "";
+    const m = /colab=([^&]+)/.exec(h);
+    if (!m) return;
+    const colab = decodeURIComponent(m[1]); const mes = (/mes=(\d{4}-\d{2})/.exec(h) || [])[1];
+    let n = 0; let trocouMes = false;
+    const t = setInterval(() => {
+      n++;
+      try {
+        /* S, estado e rotear do script original (expostos em window.__comissoes) */
+        const C = window.__comissoes; if (!C || !C.S.pessoas || !C.S.pessoas.size) { if (n > 120) clearInterval(t); return; }
+        const { S, estado, rotear } = C;
+        if (estado.tela !== "apuracao") { estado.tela = "apuracao"; rotear(); return; }
+        if (mes && !trocouMes && estado.competencia !== mes) { estado.competencia = mes; trocouMes = true; rotear(); return; }
+        const p = [...S.pessoas.values()].find((x) => x.colab_id === colab);
+        const tr = p && document.querySelector(`[data-pessoa="${CSS.escape(p.id)}"]`);
+        if (tr) { clearInterval(t); tr.click(); history.replaceState(null, "", location.pathname + "#apuracao"); }
+        else if (n > 120) clearInterval(t);
+      } catch (e) { clearInterval(t); }
+    }, 250);
+  }
+  window.addEventListener("hashchange", abrirPeloEndereco);
+  document.addEventListener("DOMContentLoaded", abrirPeloEndereco);
+
   const obs = new MutationObserver(() => { if (poe()) obs.disconnect(); });
   document.addEventListener("DOMContentLoaded", () => { if (!poe()) obs.observe(document.body, { childList: true, subtree: true }); });
 })();

@@ -320,6 +320,7 @@ function editColab(id){
   const c=id?colab(id):null;
   const ov=openModal({title:c?"Editar colaborador":"Novo colaborador", size:"wide", body:colabForm(c),
     foot:`<button class="btn" data-close type="button">Cancelar</button><button class="btn pri" type="button" id="c_save">Salvar</button>`});
+  if(!c&&window.centralSugerirRH) window.centralSugerirRH(ov).catch(()=>{}); /* Central: contratados do Recrutamento */
   const cpf=$("#c_cpf",ov); cpf.addEventListener("blur",()=>{cpf.value=fmtCPF(cpf.value);});
   ["c_telP","c_telC"].forEach(i=>{const n=$("#"+i,ov); n.addEventListener("blur",()=>{n.value=fmtTel(n.value);});});
   const coopUpd=()=>{ const ct=$("#c_contrato",ov).value; const co=norm(ct).startsWith("cooperado"); $("#c_coopBox",ov).hidden=!co; $("#c_salLbl",ov).textContent=co?"Valor líquido (R$)":"Salário (R$)";
@@ -377,6 +378,7 @@ function colabDetailBody(c){
       ${kv("Admissão",fd(c.admissao))}${o?kv("Desligamento",fd(c.desligamento)):""}
     </dl>
     ${window.centralFrotaHtml?window.centralFrotaHtml(c):""}${"" /* Central: carro e multas da Frota */}
+    ${window.centralFichaHtml?window.centralFichaHtml(c):""}${"" /* Central: comissões, pedidos, conta e recrutamento */}
     ${c.obs?`<div class="box note" style="white-space:pre-wrap">${esc(c.obs)}</div>`:""}
     <div class="${o&&P.length?"box bad":""}" style="display:flex;flex-direction:column;gap:10px">
       <div class="h3"><span>Materiais em posse (${P.length})${o&&P.length?' — <span style="color:var(--bad)">devolução pendente</span>':""}</span>
@@ -834,7 +836,7 @@ function linhaBody(id,k){ const l=linhasDoMes(k).find(x=>x.id===id); if(!l) retu
       <div class="grid" style="grid-template-columns:140px 1fr 140px auto;align-items:end"><label class="f"><span>Tipo</span><select id="lx_t"><option value="C">Crédito</option><option value="D">Desconto</option></select></label>
         <label class="f"><span>Descrição</span><input id="lx_d" placeholder="Ex.: bônus, reembolso, adiantamento, faltas"></label><label class="f"><span>Valor</span><input id="lx_v" inputmode="decimal" placeholder="0,00"></label><button class="btn" data-act="lnExtraAdd" data-id="${id}">Adicionar</button></div></div>`:""}
     <div class="box" style="display:flex;flex-direction:column;gap:8px"><div class="h3"><span>Documentos anexos</span>${!enc?`<span class="sorg"><select id="ld_cat">${DOC_CATS.map(c=>`<option ${norm(l.contrato)==="pj"&&c==="Nota fiscal"?"selected":""}>${c}</option>`).join("")}</select><input id="ld_num" placeholder="Nº (NF)" style="width:110px"><button class="btn sm pri" data-act="lnDocAdd" data-id="${id}">Anexar arquivo</button></span>`:""}</div>
-      ${[...l.comissoes.map(a=>({...a,categoria:"Comissão"})), ...l.docs].map((a,i)=>`<div class="sorg" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0"><span><span class="pill neu">${esc(a.categoria)}${a.numero?" "+esc(a.numero):""}</span> <a href="/_blob/${esc(a.assetId)}" target="_blank" rel="noopener">${esc(a.arquivo)}</a></span><span class="sorg">${a.categoria==="Comissão"?`<span class="mono">${brl(a.valor)}</span>${!(f&&f.status==="fechada")?`<button class="btn sm danger" data-act="comRemover" data-id="${id}|${i}">Remover</button>`:""}`:(!enc?`<button class="btn sm danger" data-act="lnDocDel" data-id="${id}|${i-l.comissoes.length}">Remover</button>`:"")}</span></div>`).join("")||'<div class="note">Nenhum documento. PJ: anexe a nota fiscal. CLT: o holerite da contabilidade. Desligamento: o TRCT.</div>'}
+      ${[...l.comissoes.map(a=>({...a,categoria:"Comissão"})), ...l.docs].map((a,i)=>`<div class="sorg" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0"><span><span class="pill neu">${esc(a.categoria)}${a.numero?" "+esc(a.numero):""}</span> ${lkAnexo(a)}</span><span class="sorg">${a.categoria==="Comissão"?`<span class="mono">${brl(a.valor)}</span>${!(f&&f.status==="fechada")?`<button class="btn sm danger" data-act="comRemover" data-id="${id}|${i}">Remover</button>`:""}`:(!enc?`<button class="btn sm danger" data-act="lnDocDel" data-id="${id}|${i-l.comissoes.length}">Remover</button>`:"")}</span></div>`).join("")||'<div class="note">Nenhum documento. PJ: anexe a nota fiscal. CLT: o holerite da contabilidade. Desligamento: o TRCT.</div>'}
       <div class="note">Os anexos saem junto do recibo no PDF.</div></div>
     <label class="f"><span>Observações (saem no recibo)</span><textarea id="ln_obs" ${enc?"disabled":""}>${esc(l.obs)}</textarea></label>
     ${l.pago?`<div class="box" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-color:color-mix(in srgb,var(--ok) 40%,var(--line))"><span style="flex:1;min-width:200px"><b style="color:var(--ok)">Pago em ${fd(l.dataPagamento)}.</b></span>${!enc?`<button class="btn" data-act="lnDespagar" data-id="${id}">Desmarcar pagamento</button>`:""}</div>`:""}
@@ -1165,17 +1167,19 @@ function conferirRec(r,i,k,pessoas){ const rc=r.rec; const l=pessoas.find(x=>x.i
   if(rc.total!=null&&prev!=null){ const bate=Math.abs(prev-dCoop-rc.total)<0.01;
     linhas.push(`<div>${bate?ok:av} Total do recibo <b class="mono">${brl(rc.total)}</b> · líquido previsto na folha <b class="mono">${brl(prev)}</b>${dCoop?` <span class="note">(o recibo já tira ${brl(dCoop)} da cooperativa; na folha a comissão vai cheia)</span>`:""}${bate?" — confere.":` <span class="note">(diferença ${brl(r2(prev-rc.total))}${exOut?"; a pessoa já tem outros ajustes no mês":""})</span>`}</div>`); }
   return `<div style="display:flex;flex-direction:column;gap:4px;font-size:13px"><div class="note">Recibo da plataforma de comissões — lido automaticamente:</div>${linhas.join("")}</div>`; }
+/* Central: comissão que veio das Comissões (fechamento do mês) não tem arquivo anexado */
+const lkAnexo = a=> a.origem==="comissoes"? `<b>${esc(a.arquivo)}</b>` : `<a href="/_blob/${esc(a.assetId)}" target="_blank" rel="noopener">${esc(a.arquivo)}</a>`;
 function verComissoes(id){ const k=S.ff.mes;
   const body=()=>{ const f=folhaDoc(k); const fechada=f&&f.status==="fechada"; const arr=(f&&f.linhas&&f.linhas[id]&&f.linhas[id].comissoes)||[]; const l=linhasDoMes(k).find(x=>x.id===id);
     return `<div class="kpis"><div class="kpi"><b>${brl(l?l.comissao:0)}</b><span>comissões</span></div>${l&&l.comDesc?`<div class="kpi"><b>${brl(l.comDesc)}</b><span>taxa da cooperativa descontada do cooperado (aparece no recibo)</span></div>`:""}<div class="kpi ok"><b>${brl(l?l.comTotal:0)}</b><span>a pagar de comissão</span></div></div>
       <div class="tw"><table><thead><tr><th>Recibo</th><th class="num">Valor</th><th></th></tr></thead><tbody>
-      ${arr.map((a,i)=>`<tr><td><a href="/_blob/${esc(a.assetId)}" target="_blank" rel="noopener">${esc(a.arquivo)}</a><div class="note">anexado em ${fd((a.em||"").slice(0,10))}${a.importado?` · lido do recibo${a.numero?" nº "+esc(a.numero):""}${a.detalhe?" · "+esc(a.detalhe):""}`:""}</div>
+      ${arr.map((a,i)=>`<tr><td>${lkAnexo(a)}<div class="note">${a.origem==="comissoes"?"veio das Comissões em":"anexado em"} ${fd((a.em||"").slice(0,10))}${a.importado&&a.origem!=="comissoes"?` · lido do recibo${a.numero?" nº "+esc(a.numero):""}${a.detalhe?" · "+esc(a.detalhe):""}`:""}</div>
         ${a.vendas&&a.vendas.length?`<details style="margin-top:4px"><summary class="note" style="cursor:pointer">${a.vendas.length} venda(s)</summary><table style="font-size:12px;margin-top:4px"><thead><tr><th>Pedido</th><th>Cliente</th><th class="num">Venda</th><th>%</th><th class="num">Comissão</th></tr></thead><tbody>${a.vendas.map(v=>`<tr><td class="mono">${esc(v.pedido)}</td><td>${esc(v.cliente)}</td><td class="num mono">${brl(v.venda)}</td><td>${esc(v.pct)}</td><td class="num mono">${brl(v.comissao)}</td></tr>`).join("")}</tbody></table></details>`:""}</td>
         <td class="num">${fechada?brl(a.valor):`<input class="cv_val mono" data-i="${i}" inputmode="decimal" style="width:120px;text-align:right" value="${esc(Number(a.valor).toLocaleString("pt-BR",{minimumFractionDigits:2}))}">`}</td>
         <td><div class="acts">${fechada?"":`<button class="btn sm danger" data-act="comRemover" data-id="${id}|${i}">Remover</button>`}</div></td></tr>`).join("")||`<tr><td colspan="3" class="muted">Nenhum recibo de comissão anexado.</td></tr>`}
       </tbody></table></div>${fechada?'<div class="note">Folha fechada: reabra para alterar.</div>':""}`; };
   const f=folhaDoc(k); const fechada=f&&f.status==="fechada"; const nm=(linhasDoMes(k).find(x=>x.id===id)||{}).nome||"";
-  const ov=openModal({title:"Comissões — "+nm, body:body(), foot:`${fechada?"":`<button class="btn" data-act="comAnexar" data-id="${id}">Anexar recibo</button>`}<button class="btn pri" data-close>Fechar</button>`,
+  const ov=openModal({title:"Comissões — "+nm, body:body(), foot:`<a class="btn" href="/comissoes#apuracao&colab=${encodeURIComponent(id)}&mes=${esc(k)}" style="text-decoration:none">Ver nas Comissões ↗</a>${fechada?"":`<button class="btn" data-act="comAnexar" data-id="${id}">Anexar recibo</button>`}<button class="btn pri" data-close>Fechar</button>`, /* Central: link para as Comissões */
     refresh:()=>{ $(".mb",ov).innerHTML=body(); bind(); }});
   const bind=()=>$$(".cv_val",ov).forEach(x=>x.onchange=async ()=>{ const f=folhaDoc(k); const arr=[...((f.linhas[id]||{}).comissoes||[])]; const v=parseNum(x.value); if(v==null||v<0){ toast("Valor inválido","bad"); return; }
     arr[+x.dataset.i]={...arr[+x.dataset.i], valor:v}; try{ await setLinha(k,id,{comissoes:arr}); toast("Valor atualizado"); }catch(e){ toast(dbErr(e),"bad"); } });
@@ -1183,7 +1187,7 @@ function verComissoes(id){ const k=S.ff.mes;
 async function comRemover(ref){ const [id,i]=ref.split("|"); const k=S.ff.mes; const f=folhaDoc(k); const arr=[...((f&&f.linhas&&f.linhas[id]&&f.linhas[id].comissoes)||[])]; const a=arr[+i]; if(!a) return;
   if(!await confirmBox(`Remover o recibo <b>${esc(a.arquivo)}</b> desta folha?${((f.linhas[id]||{}).extras||[]).some(x=>x.deRecibo===a.assetId)?" Os descontos/créditos importados dele também saem.":""}`,"Remover")) return;
   const exs=((f.linhas[id]||{}).extras||[]); const tem=exs.some(x=>x.deRecibo===a.assetId);
-  arr.splice(+i,1); try{ await setLinha(k,id,tem?{comissoes:arr, extras:exs.filter(x=>x.deRecibo!==a.assetId)}:{comissoes:arr}); const as=window.claude&&await window.claude.use("assets"); if(as) as.delete(a.assetId).catch(()=>{}); toast("Recibo removido"); }catch(e){ toast(dbErr(e),"bad"); } }
+  arr.splice(+i,1); try{ await setLinha(k,id,tem?{comissoes:arr, extras:exs.filter(x=>x.deRecibo!==a.assetId)}:{comissoes:arr}); const as=window.claude&&await window.claude.use("assets"); if(as&&a.origem!=="comissoes") as.delete(a.assetId).catch(()=>{}); toast("Recibo removido"); }catch(e){ toast(dbErr(e),"bad"); } }
 async function anexarAoPdf(jsBytes, L, faixas){ const lib=await libPdfLib(); const out=await lib.PDFDocument.create(); const src=await lib.PDFDocument.load(jsBytes);
   for(let i=0;i<L.length;i++){ const [a,b]=faixas? faixas[i] : [i,i]; const idx=[]; for(let p=a;p<=b;p++) idx.push(p); (await out.copyPages(src,idx)).forEach(pg=>out.addPage(pg));
     for(const a2 of [...(L[i].comissoes||[]).filter(a=>!a.importado), ...(L[i].docs||[])]){ const r=await fetch("/_blob/"+a2.assetId); if(!r.ok) throw new Error("Não consegui abrir o anexo "+a2.arquivo); const bf=await r.arrayBuffer(); const t=(a2.tipo||"")+" "+a2.arquivo;
@@ -1824,4 +1828,5 @@ const ACT={
 };
 
 boot();
+window.__colab = { S, verColab }; /* Central: atalho /colaboradores#colab=<id> (central.js) */
 })();

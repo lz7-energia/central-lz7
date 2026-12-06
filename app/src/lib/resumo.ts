@@ -16,7 +16,7 @@ export async function resumoDasAreas() {
     sb.from("pedidos").select("setor_id, prazo").in("status", STATUS_ABERTOS),
     sb.from("notas_a_emitir").select("chave", { count: "exact", head: true }),
     sb.from("recebiveis").select("v:valor_aberto").eq("estado", "a_vencer").eq("vencimento", hoje).limit(1000),
-    sb.from("pedidos_valores").select("v:valor").is("pago_em", null).not("status", "in", "(recusado,cancelado,aguardando_aprovacao)").lte("prazo", hoje).limit(1000),
+    sb.from("pedidos_valores").select("v:valor").is("pago_em", null).is("folha_comp", null).not("status", "in", "(recusado,cancelado,aguardando_aprovacao)").lte("prazo", hoje).limit(1000),
   ]);
   const setores: Record<string, ResumoSetor> = {};
   for (const p of pedidos ?? []) {

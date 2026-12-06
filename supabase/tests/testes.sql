@@ -1253,3 +1253,123 @@ end $$;
 reset role;
 delete from public.ordens_servico where flow_id in ('OSL1', 'OSL2'); delete from public.pedidos_venda where flow_id in ('PVL1', 'PVL2');
 do $$ begin raise notice 'OK ocultar todas as notas'; end $$;
+
+-- 43) Comissões → folha ao fechar o mês (formato da leitura do PDF; cooperado com coopTaxa; reabrir/fechar substitui; folha fechada não muda)
+insert into public.plat_docs (colecao, id, data) values
+  ('colab', 'c-vend1', '{"nome":"Vendedor Um","contrato":"Cooperado","setor":"Comercial WB"}'),
+  ('colab', 'c-vend2', '{"nome":"Vendedor Dois","contrato":"CLT","setor":"Comercial WB"}')
+on conflict (colecao, id) do update set data = excluded.data;
+insert into public.com_docs (colecao, id, data) values
+  ('pessoas', 'p-v1', '{"nome":"Vendedor Um","colab_id":"c-vend1"}'),
+  ('pessoas', 'p-v2', '{"nome":"Vendedor Dois","colab_id":"c-vend2"}'),
+  ('pessoas', 'p-v3', '{"nome":"Sem Folha"}')
+on conflict (colecao, id) do update set data = excluded.data;
+insert into public.plat_docs (colecao, id, data) values ('folhas', '2026-12', '{"competencia":"2026-12","status":"aberta","linhas":{"c-vend2":{"extras":[{"tipo":"C","desc":"Manual","valor":50}]}}}')
+on conflict (colecao, id) do update set data = excluded.data;
+insert into public.com_docs (colecao, id, data) values ('apuracoes', '2026-12', jsonb_build_object('competencia', '2026-12', 'fechada_em', '2026-12-31T12:00:00Z',
+  'resultado', jsonb_build_object('vendedores', jsonb_build_array(
+    jsonb_build_object('pessoa_id', 'p-v1', 'nome', 'Vendedor Um', 'tipo', 'vendedor', 'comissao', 1000, 'bonus', 200, 'taxa_cooperativa', 50, 'variavel_bruto', 1200, 'a_pagar', 1130, 'qtd_pedidos', 2,
+      'lancamentos', jsonb_build_array(jsonb_build_object('tipo', 'desconto', 'valor', -20, 'motivo', 'Estorno')),
+      'pedidos', jsonb_build_array(jsonb_build_object('numero', '501', 'codigo_projeto', 'WB1', 'cliente_nome', 'ANA', 'valor_total', 30000, 'percentual_comissao', 2, 'comissao', 600),
+                                   jsonb_build_object('numero', '502', 'codigo_projeto', 'WB2', 'cliente_nome', 'BIA', 'valor_total', 20000, 'percentual_comissao', 2, 'comissao', 400))),
+    jsonb_build_object('pessoa_id', 'p-v2', 'nome', 'Vendedor Dois', 'tipo', 'vendedor', 'comissao', 300, 'bonus', 0, 'taxa_cooperativa', 0, 'variavel_bruto', 300, 'a_pagar', 300, 'qtd_pedidos', 1, 'lancamentos', '[]'::jsonb, 'pedidos', '[]'::jsonb),
+    jsonb_build_object('pessoa_id', 'p-v3', 'nome', 'Sem Folha', 'tipo', 'vendedor', 'comissao', 100, 'variavel_bruto', 100, 'a_pagar', 100, 'lancamentos', '[]'::jsonb)))));
+do $$ declare l jsonb; begin
+  l := (select data->'linhas' from public.plat_docs where colecao = 'folhas' and id = '2026-12');
+  if (l->'c-vend1'->'comissoes'->0->>'valor')::numeric <> 1000 or (l->'c-vend1'->'comissoes'->0->>'coopTaxa')::numeric <> 50 then raise exception 'comissão v1: %', l->'c-vend1'; end if;
+  if jsonb_array_length(l->'c-vend1'->'comissoes'->0->'vendas') <> 2 or l->'c-vend1'->'comissoes'->0->'vendas'->0->>'cliente' <> 'WB1 — ANA' then raise exception 'vendas v1'; end if;
+  if (select count(*) from jsonb_array_elements(l->'c-vend1'->'extras') e where e->>'tipo' = 'C' and (e->>'valor')::numeric = 200) <> 1 then raise exception 'bônus vira crédito'; end if;
+  if (select count(*) from jsonb_array_elements(l->'c-vend1'->'extras') e where e->>'tipo' = 'D' and (e->>'valor')::numeric = 20) <> 1 then raise exception 'desconto'; end if;
+  if (l->'c-vend2'->'comissoes'->0->>'valor')::numeric <> 300 or jsonb_array_length(l->'c-vend2'->'extras') <> 1 then raise exception 'v2 (manual fica): %', l->'c-vend2'; end if;
+  if (select sem_colab from public.com_folha_envios where competencia = '2026-12') <> array['Sem Folha'] then raise exception 'sem colab'; end if;
+end $$;
+-- reabre, corrige e fecha de novo: substitui sem duplicar
+update public.com_docs set data = jsonb_set(jsonb_set(data, '{fechada_em}', '"2027-01-02T10:00:00Z"'), '{resultado,vendedores,1,comissao}', '450') where colecao = 'apuracoes' and id = '2026-12';
+do $$ declare l jsonb; begin
+  l := (select data->'linhas' from public.plat_docs where colecao = 'folhas' and id = '2026-12');
+  if jsonb_array_length(l->'c-vend1'->'comissoes') <> 1 or jsonb_array_length(l->'c-vend1'->'extras') <> 2 then raise exception 'duplicou'; end if;
+  if (l->'c-vend2'->'comissoes'->0->>'valor')::numeric <> 450 then raise exception 'não atualizou'; end if;
+end $$;
+-- folha fechada: não muda
+update public.plat_docs set data = jsonb_set(data, '{status}', '"fechada"') where colecao = 'folhas' and id = '2026-12';
+update public.com_docs set data = jsonb_set(jsonb_set(data, '{fechada_em}', '"2027-01-03T10:00:00Z"'), '{resultado,vendedores,1,comissao}', '999') where colecao = 'apuracoes' and id = '2026-12';
+do $$ begin
+  if (select (data->'linhas'->'c-vend2'->'comissoes'->0->>'valor')::numeric from public.plat_docs where colecao = 'folhas' and id = '2026-12') <> 450 then raise exception 'mexeu em folha fechada'; end if;
+  if (select aviso from public.com_folha_envios where competencia = '2026-12') not like '%já estava fechada%' then raise exception 'aviso folha fechada'; end if;
+end $$;
+-- novembro (antes de 2026-12) não vai
+insert into public.com_docs (colecao, id, data) values ('apuracoes', '2026-11', '{"competencia":"2026-11","fechada_em":"2026-11-30T12:00:00Z","resultado":{"vendedores":[{"pessoa_id":"p-v2","comissao":10,"a_pagar":10}]}}');
+do $$ begin
+  if exists (select 1 from public.plat_docs where colecao = 'folhas' and id = '2026-11' and data->'linhas'->'c-vend2'->'comissoes' is not null) then raise exception 'novembro foi'; end if;
+end $$;
+delete from public.com_docs where colecao = 'apuracoes' and id in ('2026-11', '2026-12'); delete from public.com_docs where colecao = 'pessoas' and id in ('p-v1', 'p-v2', 'p-v3');
+delete from public.plat_docs where colecao = 'folhas' and id = '2026-12'; delete from public.plat_docs where colecao = 'colab' and id in ('c-vend1', 'c-vend2');
+delete from public.com_folha_envios;
+do $$ begin raise notice 'OK comissões na folha'; end $$;
+
+-- 44) Reembolso pago pela folha, ficha completa do colaborador e contratados do RH
+insert into public.plat_docs (colecao, id, data) values
+  ('colab', 'c-reemb', '{"nome":"Rita Reembolso","setor":"Engenharia","unidade":"WB","contrato":"Cooperado","admissao":"2000-01-01","emailPessoal":"rita@x.com"}')
+on conflict (colecao, id) do update set data = excluded.data;
+set role service_role;
+select public.criar_pedido((select id from public.tipos_pedido where regra = 'reembolso' and ativo limit 1),
+                           (select id from public.solicitantes where colab_id = 'c-reemb'),
+                           '{"valor":"80","pix":"x","descricao":"Pedágio","comprovante":"a.pdf"}', '2031-02-07') as reemb \gset
+reset role;
+do $$ declare v_id bigint; begin
+  select id into v_id from public.pedidos where para_colab_id = 'c-reemb';
+  if (select folha_comp from public.pedidos where id = v_id) is not null then raise exception 'reembolso aberto já foi para a folha'; end if;
+  update public.pedidos set status = 'em_andamento' where id = v_id;  -- aceito
+  if (select folha_comp from public.pedidos where id = v_id) <> '2031-01' then raise exception 'mês da folha: %', (select folha_comp from public.pedidos where id = v_id); end if;
+  if not exists (select 1 from public.plat_docs f, jsonb_array_elements(f.data->'linhas'->'c-reemb'->'extras') e
+                  where f.colecao = 'folhas' and f.id = '2031-01' and e->>'origem' = 'Reembolso (portal)' and (e->>'valor')::numeric = 80 and e->>'tipo' = 'C')
+    then raise exception 'crédito do reembolso não caiu na folha'; end if;
+  if (select folha_comp from public.pedidos_valores where id = v_id) <> '2031-01' then raise exception 'view sem folha_comp'; end if;
+  update public.pedidos set status = 'cancelado' where id = v_id;
+  if exists (select 1 from public.plat_docs f, jsonb_array_elements(coalesce(f.data->'linhas'->'c-reemb'->'extras', '[]')) e
+              where f.colecao = 'folhas' and f.id = '2031-01' and e->>'origem' = 'Reembolso (portal)') then raise exception 'cancelado ficou na folha'; end if;
+end $$;
+insert into public.rh_vagas (cargo, area, local) values ('Vendedor', 'Comercial', 'WB');
+insert into public.rh_candidatos (vaga_id, nome, email, etapa, contratado_em) values
+  ((select max(id) from public.rh_vagas), 'RITA REEMBOLSO', 'rita@x.com', 'aprovado', current_date - 5),
+  ((select max(id) from public.rh_vagas), 'Paulo Novo', 'paulo@x.com', 'aprovado', current_date - 3);
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ declare f jsonb; begin
+  f := public.colab_ficha_central('c-reemb');
+  if jsonb_array_length(f->'pedidos') <> 1 then raise exception 'ficha: pedidos %', f; end if;
+  if f->'candidato'->>'vaga' <> 'Vendedor · WB' then raise exception 'ficha: candidato %', f->'candidato'; end if;
+  if (select count(*) from public.rh_contratados_recentes() where nome = 'Paulo Novo') <> 1 then raise exception 'contratado novo não sugerido'; end if;
+  if exists (select 1 from public.rh_contratados_recentes() where nome = 'Rita Reembolso') then raise exception 'já está na folha e foi sugerido'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', false);
+do $$ begin
+  begin perform public.colab_ficha_central('c-reemb'); raise exception 'obras viu a ficha'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+delete from public.rh_candidatos where email in ('rita@x.com', 'paulo@x.com'); delete from public.pedidos where para_colab_id = 'c-reemb';
+delete from public.plat_docs where colecao = 'folhas' and id = '2031-01'; delete from public.plat_docs where colecao = 'colab' and id = 'c-reemb';
+do $$ begin raise notice 'OK reembolso na folha, ficha e contratados'; end $$;
+
+-- 45) Pedidos das Comissões vindos da Central: vendedor pelo número do Flow, nome aprendido das planilhas já importadas
+insert into public.pedidos_venda (flow_id, numero, codigo_projeto, cliente, cliente_apelido, valor_total, data_pedido, bruto) values
+  ('PVC1', '7001', 'WB260001AAA', 'ANA', 'WB260001AAA - ANA', 1000, '2031-03-05', '{"idUsuarioVendedor":13,"situacao":"Aprovado","dataAprovacao":"2031-03-06T10:00:00"}'),
+  ('PVC2', '7002', 'WB260002AAA', 'BIA', null, 2000, '2031-03-20', '{"idUsuarioVendedor":13,"situacao":"Aprovado"}'),
+  ('PVC3', '7003', 'WB260003AAA', 'CAIO', null, 3000, '2031-03-21', '{"idUsuarioVendedor":99,"situacao":"Aprovado"}'),
+  ('PVC4', '7004', 'WB260004AAA', 'DUDA', null, 4000, '2031-04-01', '{"idUsuarioVendedor":13}');
+insert into public.com_docs (colecao, id, data) values ('pedidos', '2031-02', '{"itens":{"2031-02_7001":{"numero":"7001","vendedor_flow":"Maria Vendas"}}}');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  if (select count(*) from public.com_pedidos_central('2031-03')) <> 3 then raise exception 'pedidos do mês'; end if;
+  if (select consultor from public.com_pedidos_central('2031-03') where numero = '7002') <> 'Maria Vendas' then raise exception 'nome aprendido'; end if;
+  if (select consultor from public.com_pedidos_central('2031-03') where numero = '7003') <> 'Vendedor 99 (Flow)' then raise exception 'sem nome'; end if;
+  if (select data_aprovacao from public.com_pedidos_central('2031-03') where numero = '7001') <> '2031-03-06' then raise exception 'aprovação'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);  -- diretoria não vê as Comissões
+do $$ begin
+  if exists (select 1 from public.com_pedidos_central('2031-03')) then raise exception 'diretoria viu'; end if;
+end $$;
+reset role;
+delete from public.com_docs where colecao = 'pedidos' and id = '2031-02'; delete from public.pedidos_venda where flow_id like 'PVC%';
+do $$ begin raise notice 'OK pedidos das comissões pela Central'; end $$;

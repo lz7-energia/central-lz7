@@ -6,7 +6,8 @@ import { TelaConta, type Conta } from "./Formulario";
 export const metadata: Metadata = { title: "Conta de colaboradores" };
 export const dynamic = "force-dynamic";
 
-export default async function ContaColaboradores() {
+export default async function ContaColaboradores({ searchParams }: { searchParams: Promise<{ colab?: string; valor?: string; motivo?: string }> }) {
+  const q = await searchParams;
   const perfil = await perfilAtual();
   const sb = await supabaseUsuario();
   const [{ data: contas }, { data: parcelas }, { data: colabs }, { data: folhas }] = await Promise.all([
@@ -34,7 +35,8 @@ export default async function ContaColaboradores() {
           <p className="sub">Descontos na folha: valor, pessoa e motivo. Entra na folha do mês seguinte e aparece no recibo. Depois que a folha fecha, o desconto fica travado.</p>
         </div>
       </div>
-      <TelaConta contas={lista} colabs={ativos} competenciaPadrao={proxima} podeEditar={!!perfil && ["equipe", "admin"].includes(perfil.papel)} />
+      <TelaConta contas={lista} colabs={ativos} competenciaPadrao={proxima} podeEditar={!!perfil && ["equipe", "admin"].includes(perfil.papel)}
+        inicial={q.motivo ? { colab: q.colab?.slice(0, 80), valor: q.valor?.slice(0, 20), motivo: q.motivo.slice(0, 300) } : undefined} />
     </>
   );
 }

@@ -9,10 +9,11 @@ import { barraCentral } from "@/lib/barra-central";
 // Página própria com o CSS e o JS da plataforma Comissões LZ7 (sem mudar regras, cálculos nem recibos), fora do layout
 // da Central. As bibliotecas vêm de /colab-app/vendor (mesmas versões do CDN original) e o adaptador
 // /com-app/central-com.js liga ao Supabase (tabela com_docs).
-const VERSAO = "4";
+const VERSAO = "5";
 const json = (x: unknown) => JSON.stringify(x).replace(/</g, "\\u003c");
 
-const barra = barraCentral("Comissões", { href: "/area/rh", rotulo: "RH" });
+const barra = barraCentral("Comissões", { href: "/area/rh", rotulo: "RH" },
+  [{ href: "/colaboradores", rotulo: "Colaboradores e folha" }, { href: "/rh", rotulo: "Vagas e candidatos" }]);
 export async function GET(req: Request) {
   const p = await pessoaCom();
   if (!p) {
