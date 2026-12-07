@@ -944,3 +944,37 @@ tr.pl-pendente td { background: #fffaf2; }
 .pl-saldo { border: 1px solid #cfe0d8; background: #f6fbf8; border-radius: 12px; padding: 14px 16px; margin-bottom: 6px; }
 .pl-saldo-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .pl-saldo .pl-grande { margin: 0; }
+
+/* Pró-labore: em haver anual (07/12/2026) */
+.pl .cartao.pl-bloco { margin-top: 18px; padding: 22px 24px; }
+.pl-bloco h2 { font-size: 1.15rem; margin: 0 0 2px; }
+.pl-bloco-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.pl-bloco-topo p { margin: 4px 0 0; }
+.pl-total-grande { text-align: right; }
+.pl-total-grande span { display: block; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: #5b6b65; font-weight: 600; }
+.pl-total-grande strong { font-size: 2rem; color: #124735; }
+.pl-total-grande strong.negativo, .pl-emp-disp.negativo { color: #b4471f; }
+.pl-barra-progresso { height: 8px; background: #e3ebe7; border-radius: 999px; overflow: hidden; margin: 2px 0 4px; }
+.pl-barra-progresso > div { height: 100%; background: #124735; border-radius: 999px; }
+.pl-barra-progresso.fina { height: 6px; }
+.pl-card-mes { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 8px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed #dde4e1; font-size: .9rem; color: #46554f; }
+.pl-card-mes b { font-size: 1.05rem; color: var(--texto); }
+.pl-card-mes .pequeno { grid-column: 1 / -1; }
+.pl-emp-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.pl-emp-card { display: flex; flex-direction: column; gap: 4px; border: 1px solid #e3e9e6; border-top: 4px solid #999; border-radius: 12px; padding: 12px 14px; background: #fff; }
+.pl-emp-nome { font-weight: 700; font-size: .92rem; }
+.pl-emp-disp { font-size: 1.35rem; font-weight: 700; color: #124735; }
+.pl-emp-linha { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .85rem; color: #5b6b65; }
+.pl-campo { font-weight: 600; padding: 5px 8px; text-align: right; }
+.pl-retirada { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; padding: 12px 14px; background: #f4f8f6; border-radius: 12px; }
+.pl-retirada > strong { margin-right: 4px; color: #124735; }
+.pl-retirada input:not([type]), .pl-retirada input[placeholder^="Observação"] { flex: 1; min-width: 180px; }
+.pl-comp { display: grid; grid-template-columns: 170px 1fr 170px; align-items: center; gap: 14px; padding: 10px 0; }
+.pl-comp-nome { font-weight: 600; }
+.pl-comp-total { height: 18px; border: 2px solid #124735; border-radius: 6px; overflow: hidden; background: #fff; min-width: 4px; }
+.pl-comp-total > div { height: 100%; }
+.pl-comp-val { text-align: right; font-size: .9rem; }
+tr.pl-tot td { font-weight: 700; border-top: 2px solid #124735; }
+.pl-r.total.neg b, .pl-r.total.neg span { color: #b4471f; }
+@media (max-width: 800px) { .pl-comp { grid-template-columns: 1fr; } .pl-comp-val { text-align: left; } }
+.pl-retirada select { width: auto; min-width: 190px; }

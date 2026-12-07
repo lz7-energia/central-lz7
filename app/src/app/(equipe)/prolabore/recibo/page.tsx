@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { supabaseUsuario } from "@/lib/supabase/server";
 import { hojeSP } from "@/lib/formato";
-import { carregarProlabore, contaDoDiretor, nomeMes, INICIO } from "@/lib/prolabore";
+import { carregarProlabore, contaDoDiretor, emHaverDoDiretor, nomeMes, INICIO } from "@/lib/prolabore";
 import { Imprimir } from "../../rh/candidatos/[id]/ficha/Imprimir";
 
 export const metadata: Metadata = { title: "Recibo de pró-labore" };
@@ -18,6 +18,8 @@ export default async function Recibo({ searchParams }: { searchParams: Promise<{
   const d = dados.diretores.find((x) => x.id === q.diretor);
   const c = d ? contaDoDiretor(dados, d.id, q.mes).find((x) => x.comp === q.mes) : null;
   if (!d || !c) notFound();
+  const eh = emHaverDoDiretor(dados, d.id, Number(q.mes.slice(0, 4)));
+  const nomeE = (id: string) => dados.empresas.find((e) => e.id === id)?.nome ?? "Sem empresa";
   const nome = d.perfil_nome ?? d.nome;
   const empresas = dados.empresas.map((e) => ({ ...e, valor: c.porEmpresa.find((x) => x.empresa === e.id)?.valor ?? 0 })).filter((e) => e.valor > 0);
   return (
@@ -44,10 +46,14 @@ export default async function Recibo({ searchParams }: { searchParams: Promise<{
       <h2>Resumo</h2>
       <table className="pl-rec"><tbody>
         <tr><td>A receber no mês</td><td className="num"><b>{brl(c.aReceber)}</b></td></tr>
-        {c.creditos.map((m) => <tr key={`c${m.id}`}><td>Crédito em {dBR(m.data)}{m.descricao ? ` · ${m.descricao}` : ""}</td><td className="num">+ {brl(m.valor)}</td></tr>)}
-        {c.retiradas.map((m) => <tr key={`r${m.id}`}><td>Retirada em {dBR(m.data)}{m.descricao ? ` · ${m.descricao}` : ""}</td><td className="num">− {brl(m.valor)}</td></tr>)}
-        <tr className="tot"><td>Em haver disponível (acumulado desde {nomeMes(INICIO, true)})</td><td className="num">{brl(c.emHaver)}</td></tr>
+        <tr><td>Já pago pelo Flow</td><td className="num">{brl(c.totalPago)}</td></tr>
+        <tr className="tot"><td>{c.faltaPagar < 0 ? "Pago a mais" : "Falta pagar"}</td><td className="num">{brl(Math.abs(c.faltaPagar))}</td></tr>
       </tbody></table>
+      {eh.combinado > 0 && <><h2>Em haver de {eh.ano}</h2><table className="pl-rec"><tbody>
+        <tr><td className="mudo">Empresa</td><td className="num mudo">Combinado</td><td className="num mudo">Retirado</td><td className="num mudo">Ainda pode tirar</td></tr>
+        {eh.porEmpresa.filter((x) => x.combinado || x.retirado).map((x) => <tr key={x.empresa || "sem"}><td>{nomeE(x.empresa)}</td><td className="num">{brl(x.combinado)}</td><td className="num">{brl(x.retirado)}</td><td className="num">{brl(x.disponivel)}</td></tr>)}
+        <tr className="tot"><td>Total</td><td className="num">{brl(eh.combinado)}</td><td className="num">{brl(eh.retirado)}</td><td className="num">{brl(eh.disponivel)}</td></tr>
+      </tbody></table></>}
       <div className="pl-assinatura"><div /><span>{nome}</span></div>
       <p className="pequeno mudo" style={{ marginTop: 24 }}>Emitido pela Central LZ7 em {dBR(hojeSP())}.</p>
     </div>

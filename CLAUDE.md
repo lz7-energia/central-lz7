@@ -260,9 +260,10 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   campo digitável) − gastos marcados "descontar" − descontos fixos (`pl_descontos_fixos`, desde/até) − INSS/IRPF do Flow; em haver = soma de
   (a receber − pago) mês a mês. Títulos do Flow pela view `pl_lancamentos` (sobre `dfc_lancamentos`, só baixados, centro do diretor): grupo
   `pago` (natureza Pró-labore), `imposto` (INSS/IRPF/IRRF), `fora` (Distribuição entre os sócios), `gasto` (o resto, para marcar).
-- **Em haver = saldo para retirar** (07/12/2026, migração `20261207000050_prolabore_saldo.sql`): `pl_movimentos` (crédito avulso + / retirada −,
-  com data; lançados na ficha, "Registrar retirada" / "Lançar crédito"; travam em mês fechado). Disponível = soma de (a receber + créditos − retiradas)
-  mês a mês. **O pagamento do Flow na natureza Pró-labore virou só informação** (não abate), para não descontar duas vezes.
+- **Em haver = valor combinado por ano** (07/12/2026, migração `20261207000051_prolabore_emhaver_anual.sql`, sobre a `…050`): `pl_emhaver`
+  (diretor, ano, empresa, valor combinado; editável na tela) − retiradas do ano (`pl_movimentos` tipo `retirada`, com `empresa_id`, lançadas em
+  "Registrar retirada"; créditos avulsos `credito` somam ao combinado). Disponível por empresa e total (`emHaverDoDiretor`). Ex.: combinaram R$ 30 mil
+  a mais em 2026; quem não tirou ainda tem os 30 mil. A conta do mês é à parte: a receber − pago pelo Flow (natureza Pró-labore) = falta pagar.
 - Marcar (`pl_marcar`, `pl_marcas`): a decisão vira sugestão para a natureza (`pl_sugestoes`, menos "Salários, encargos…"), "Aceitar as sugestões"
   em lote. Fechar mês (`pl_fechar_mes`) exige nada pendente e trava bônus e marcas (gatilhos); "Reabrir" destrava.
 - Tela: cards por diretor (em haver em destaque), comparar diretores, em haver mês a mês, ficha do mês, aba Ano (planilha CSV),

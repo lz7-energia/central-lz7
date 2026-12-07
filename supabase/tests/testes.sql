@@ -1494,3 +1494,24 @@ end $$;
 reset role;
 delete from public.pl_diretores where nome = 'Diretor Saldo';
 do $$ begin raise notice 'OK pró-labore créditos e retiradas'; end $$;
+
+-- 49) Pró-labore: em haver combinado por ano e empresa; retirada com empresa
+insert into public.pl_diretores (nome, ordem) values ('Diretor Ano', 9);
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ declare d uuid; begin
+  select id into d from public.pl_diretores where nome = 'Diretor Ano';
+  begin insert into public.pl_emhaver (diretor_id, ano, empresa_id, valor) values (d, 2031, 'energia', 1); raise exception 'equipe gravou em haver';
+  exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', false);
+do $$ declare d uuid; begin
+  select id into d from public.pl_diretores where nome = 'Diretor Ano';
+  insert into public.pl_emhaver (diretor_id, ano, empresa_id, valor) values (d, 2031, 'energia', 20000), (d, 2031, 'mob', 10000);
+  insert into public.pl_movimentos (diretor_id, tipo, data, valor, empresa_id) values (d, 'retirada', '2031-01-15', 12000, 'energia');
+  if (select sum(valor) from public.pl_emhaver where diretor_id = d and ano = 2031) - (select sum(valor) from public.pl_movimentos where diretor_id = d) <> 18000
+    then raise exception 'disponível'; end if;
+end $$;
+reset role;
+delete from public.pl_diretores where nome = 'Diretor Ano';
+do $$ begin raise notice 'OK pró-labore em haver anual'; end $$;

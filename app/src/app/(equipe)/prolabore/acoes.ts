@@ -87,11 +87,18 @@ export async function editarFixo(id: number, descricao: string, valor: string, a
   return fim(await c.sb.from("pl_descontos_fixos").update({ descricao: descricao.trim().slice(0, 200), valor: v, ate: ate || null }).eq("id", id), "Desconto fixo alterado.");
 }
 
-export async function addMovimento(diretor: string, tipo: "credito" | "retirada", data: string, valor: string, descricao: string): Promise<R> {
+export async function salvarEmHaver(diretor: string, ano: number, empresa: string, valor: string): Promise<R> {
+  const c = await cliente(); if ("erro" in c) return { erro: c.erro };
+  const v = valorDe(valor); if (!(v >= 0)) return { erro: "Valor inválido." };
+  return fim(await c.sb.from("pl_emhaver").upsert({ diretor_id: diretor, ano, empresa_id: empresa, valor: v }), "Valor combinado salvo.");
+}
+
+export async function addMovimento(diretor: string, tipo: "credito" | "retirada", data: string, valor: string, descricao: string, empresa?: string): Promise<R> {
   const c = await cliente(); if ("erro" in c) return { erro: c.erro };
   const v = valorDe(valor); if (!(v > 0)) return { erro: "Informe o valor." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return { erro: "Informe a data." };
-  const r = await c.sb.from("pl_movimentos").insert({ diretor_id: diretor, tipo, data, valor: v, descricao: descricao.trim().slice(0, 200) || null });
+  if (!empresa) return { erro: "Escolha de qual empresa sai a retirada." };
+  const r = await c.sb.from("pl_movimentos").insert({ diretor_id: diretor, tipo, data, valor: v, descricao: descricao.trim().slice(0, 200) || null, empresa_id: empresa });
   return fim(r, tipo === "credito" ? "Crédito lançado no em haver." : "Retirada registrada.");
 }
 export async function apagarMovimento(id: number): Promise<R> {
