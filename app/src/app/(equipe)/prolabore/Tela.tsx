@@ -1,0 +1,403 @@
+"use client";
+
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { Avatar } from "@/components/Avatar";
+import { nomeMes, somaComp, INICIO, type ContaMes, type Diretor, type Lanc } from "@/lib/prolabore-comum";
+import { addBonus, addFixo, apagarBonus, desmarcar, encerrarFixo, fecharMes, marcar, salvarDiretor, salvarValor, type R } from "./acoes";
+
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const dBR = (d: string) => d.split("-").reverse().join("/");
+const CORES = ["#124735", "#2a78d6", "#b5651d", "#7b4bb7"];
+
+type Props = {
+  aba: "mes" | "ano" | "config"; mes: string; atual: string; diretorSel: string | null;
+  diretores: Diretor[]; empresas: { id: string; nome: string; cor: string | null }[];
+  contas: Record<string, ContaMes[]>; pessoas: { id: string; nome: string }[]; centros: { id: number; descricao: string }[];
+  podeEditar: boolean;
+};
+
+function useAcao() {
+  const [pend, start] = useTransition();
+  const [msg, setMsg] = useState<R | null>(null);
+  const rodar = (f: () => Promise<R>) => start(async () => { const r = await f(); setMsg(r); if (r.ok) setTimeout(() => setMsg(null), 2500); });
+  return { pend, msg, rodar };
+}
+const Aviso = ({ msg }: { msg: R | null }) => (msg ? <span className={`pl-aviso ${msg.erro ? "erro" : ""}`}>{msg.erro ?? msg.ok}</span> : null);
+
+export function TelaProlabore(p: Props) {
+  const ativos = p.diretores.filter((d) => d.ativo);
+  const q = (extra: Record<string, string | null>) => {
+    const u = new URLSearchParams({ mes: p.mes, ...(p.diretorSel ? { diretor: p.diretorSel } : {}), ...(p.aba !== "mes" ? { aba: p.aba } : {}) });
+    for (const [k, v] of Object.entries(extra)) { if (v === null) u.delete(k); else u.set(k, v); }
+    return `/prolabore?${u}`;
+  };
+  return (
+    <>
+      <div className="cabecalho">
+        <div>
+          <h1>Pró-labore da diretoria</h1>
+          <p className="sub">Valores por empresa, bônus e descontos; conta a partir de {nomeMes(INICIO)}.{!p.podeEditar && " Só a diretoria edita."}</p>
+        </div>
+        <div className="pl-abas">
+          <Link className={p.aba === "mes" ? "ativa" : ""} href={q({ aba: null })}>Mês</Link>
+          <Link className={p.aba === "ano" ? "ativa" : ""} href={q({ aba: "ano" })}>Ano</Link>
+          <Link className={p.aba === "config" ? "ativa" : ""} href={q({ aba: "config" })}>Diretores</Link>
+        </div>
+      </div>
+
+      {p.aba === "config" ? <Config {...p} /> : p.aba === "ano" ? <Ano {...p} /> : (
+        <>
+          <div className="pl-mesnav">
+            {p.mes > INICIO ? <Link href={q({ mes: somaComp(p.mes, -1) })} aria-label="Mês anterior">‹</Link> : <span className="mudo">‹</span>}
+            <strong>{nomeMes(p.mes)}</strong>
+            <Link href={q({ mes: somaComp(p.mes, 1) })} aria-label="Próximo mês">›</Link>
+            {p.mes !== p.atual && <Link className="pequeno" href={q({ mes: p.atual })}>voltar para o mês atual</Link>}
+          </div>
+
+          {ativos.length === 0 ? <p className="mudo">Nenhum diretor cadastrado. Veja a aba Diretores.</p> : (
+            <>
+              <div className="pl-cards">
+                {ativos.map((d, i) => {
+                  const c = p.contas[d.id]?.find((x) => x.comp === p.mes);
+                  if (!c) return null;
+                  return (
+                    <Link key={d.id} href={q({ diretor: d.id })} className={`pl-card${d.id === p.diretorSel ? " sel" : ""}`} style={{ borderTopColor: CORES[i % CORES.length] }}>
+                      <div className="pl-card-topo">
+                        <Avatar nome={d.perfil_nome ?? d.nome} foto={d.foto} tamanho={40} />
+                        <div><strong>{d.perfil_nome ?? d.nome}</strong><div className="pequeno mudo">{d.perfil_nome ? d.nome : "sem pessoa ligada"}</div></div>
+                      </div>
+                      <span className="pl-rotulo">Em haver</span>
+                      <span className={`pl-grande${c.emHaver < 0 ? " negativo" : ""}`}>{brl(c.emHaver)}</span>
+                      <div className="pl-linha"><span>A receber no mês</span><b>{brl(c.aReceber)}</b></div>
+                      <div className="pl-linha"><span>Já pago no mês</span><b>{brl(c.totalPago)}</b></div>
+                      <div className="pl-selos">
+                        {c.fechado && <span className="pl-selo ok">Mês fechado</span>}
+                        {c.pendentes.length > 0 && <span className="pl-selo alerta">{c.pendentes.length} para marcar</span>}
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+              <Comparativo {...p} ativos={ativos} />
+              {p.diretorSel && <Ficha {...p} diretor={p.diretores.find((d) => d.id === p.diretorSel)!} />}
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+/* ----------------------------------------------------------- comparação e histórico */
+function Comparativo(p: Props & { ativos: Diretor[] }) {
+  const linhas = p.ativos.map((d, i) => ({ d, cor: CORES[i % CORES.length], c: p.contas[d.id]?.find((x) => x.comp === p.mes) }));
+  const max = Math.max(1, ...linhas.flatMap((l) => (l.c ? [l.c.aReceber, l.c.totalPago, Math.abs(l.c.emHaver)] : [])));
+  const meses = (p.contas[p.ativos[0]?.id] ?? []).map((c) => c.comp).filter((c) => c <= p.mes).slice(-12);
+  const maxH = Math.max(1, ...p.ativos.flatMap((d) => (p.contas[d.id] ?? []).filter((c) => meses.includes(c.comp)).map((c) => Math.abs(c.emHaver))));
+  return (
+    <div className="pl-graficos">
+      <section className="cartao">
+        <h2>Comparar diretores · {nomeMes(p.mes, true)}</h2>
+        {[["A receber", "aReceber"], ["Já pago", "totalPago"], ["Em haver", "emHaver"]].map(([rot, campo]) => (
+          <div key={campo} className="pl-barras">
+            <span className="pl-barras-rot">{rot}</span>
+            <div>
+              {linhas.map(({ d, cor, c }) => {
+                const v = c ? Number(c[campo as "aReceber"]) : 0;
+                return (
+                  <div key={d.id} className="pl-barra-linha" title={`${d.perfil_nome ?? d.nome}: ${brl(v)}`}>
+                    <div className="pl-barra" style={{ width: `${Math.max(1, (Math.abs(v) / max) * 100)}%`, background: cor, opacity: v < 0 ? 0.45 : 1 }} />
+                    <span>{brl(v)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+        <Legenda ativos={p.ativos} />
+      </section>
+      <section className="cartao">
+        <h2>Em haver mês a mês</h2>
+        <div className="pl-colunas">
+          {meses.map((m) => (
+            <div key={m} className="pl-coluna">
+              <div className="pl-coluna-barras">
+                {p.ativos.map((d, i) => {
+                  const v = p.contas[d.id]?.find((c) => c.comp === m)?.emHaver ?? 0;
+                  return <div key={d.id} title={`${d.perfil_nome ?? d.nome} · ${nomeMes(m, true)}: ${brl(v)}`}
+                    style={{ height: `${Math.max(2, (Math.abs(v) / maxH) * 100)}%`, background: CORES[i % CORES.length], opacity: v < 0 ? 0.45 : 1 }} />;
+                })}
+              </div>
+              <span className="pequeno mudo">{nomeMes(m, true)}</span>
+            </div>
+          ))}
+        </div>
+        <Legenda ativos={p.ativos} />
+      </section>
+    </div>
+  );
+}
+const Legenda = ({ ativos }: { ativos: Diretor[] }) => (
+  <div className="pl-legenda">{ativos.map((d, i) => <span key={d.id}><i style={{ background: CORES[i % CORES.length] }} />{d.perfil_nome ?? d.nome}</span>)}</div>
+);
+
+/* ----------------------------------------------------------- ficha do mês */
+function Ficha(p: Props & { diretor: Diretor }) {
+  const c = p.contas[p.diretor.id]?.find((x) => x.comp === p.mes);
+  const { pend, msg, rodar } = useAcao();
+  const [bDesc, setBDesc] = useState(""), [bVal, setBVal] = useState("");
+  const [fDesc, setFDesc] = useState(""), [fVal, setFVal] = useState(""), [fAte, setFAte] = useState("");
+  if (!c) return null;
+  const pode = p.podeEditar && !c.fechado;
+  const nome = p.diretor.perfil_nome ?? p.diretor.nome;
+  const comSugestao = c.pendentes.filter((l) => l.sugestao !== null);
+  const anterior = p.contas[p.diretor.id]?.find((x) => x.comp === somaComp(p.mes, -1));
+
+  return (
+    <section className="cartao pl-ficha">
+      <div className="pl-ficha-topo">
+        <div>
+          <h2 style={{ margin: 0 }}>{nome} · {nomeMes(p.mes)}</h2>
+          <p className="pequeno mudo" style={{ margin: "2px 0 0" }}>
+            {c.fechado ? `Mês fechado${c.fechadoEm ? ` em ${new Date(c.fechadoEm).toLocaleDateString("pt-BR")}` : ""}.` : "Mês aberto."}
+            {p.diretor.centro_id ? "" : " Sem centro de custo ligado: os títulos do Flow não aparecem (aba Diretores)."}
+          </p>
+        </div>
+        <div className="pl-acoes">
+          <Aviso msg={msg} />
+          <a className="botao secundario" href={`/prolabore/recibo?diretor=${p.diretor.id}&mes=${p.mes}`} target="_blank" rel="noopener">Recibo em PDF</a>
+          {p.podeEditar && (c.fechado
+            ? <button className="botao secundario" disabled={pend} onClick={() => rodar(() => fecharMes(p.diretor.id, p.mes, false))}>Reabrir mês</button>
+            : <button className="botao" disabled={pend || c.pendentes.length > 0} title={c.pendentes.length ? "Marque todos os títulos antes de fechar" : ""}
+                onClick={() => rodar(() => fecharMes(p.diretor.id, p.mes, true))}>Fechar mês</button>)}
+        </div>
+      </div>
+
+      <div className="pl-grade">
+        <div>
+          {/* Pró-labore por empresa */}
+          <h3>Pró-labore por empresa</h3>
+          <div className="pl-empresas">
+            {p.empresas.map((e) => {
+              const v = c.porEmpresa.find((x) => x.empresa === e.id)?.valor ?? 0;
+              return (
+                <label key={e.id} className="pl-empresa" style={{ borderLeftColor: e.cor ?? "#999" }}>
+                  <span>{e.nome}</span>
+                  {pode ? (
+                    <input key={`${e.id}-${v}`} inputMode="decimal" defaultValue={v ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : ""} placeholder="0,00"
+                      onBlur={(ev) => { const t = ev.currentTarget.value; if (t !== (v ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "")) rodar(() => salvarValor(p.diretor.id, e.id, t || "0")); }}
+                      onKeyDown={(ev) => { if (ev.key === "Enter") ev.currentTarget.blur(); }} />
+                  ) : <b>{brl(v)}</b>}
+                </label>
+              );
+            })}
+          </div>
+          {pode && <p className="pequeno mudo">O valor vale para os meses abertos; ao fechar o mês, ele fica guardado.</p>}
+
+          {/* Bônus */}
+          <h3>Bônus</h3>
+          {c.bonus.length === 0 && <p className="pequeno mudo">Nenhum bônus no mês.</p>}
+          <ul className="pl-lista">
+            {c.bonus.map((b) => (
+              <li key={b.id}><span>{b.descricao}</span><b className="pos">+ {brl(b.valor)}</b>
+                {pode && <button className="pl-x" title="Apagar" disabled={pend} onClick={() => rodar(() => apagarBonus(b.id))}>×</button>}</li>
+            ))}
+          </ul>
+          {pode && (
+            <form className="pl-form" onSubmit={(ev) => { ev.preventDefault(); rodar(async () => { const r = await addBonus(p.diretor.id, p.mes, bDesc, bVal); if (r.ok) { setBDesc(""); setBVal(""); } return r; }); }}>
+              <input placeholder="Descrição (meta, campanha, comissão…)" value={bDesc} onChange={(e) => setBDesc(e.target.value)} />
+              <input placeholder="Valor" inputMode="decimal" value={bVal} onChange={(e) => setBVal(e.target.value)} style={{ width: 120 }} />
+              <button className="botao secundario" disabled={pend}>+ Bônus</button>
+            </form>
+          )}
+
+          {/* Descontos fixos */}
+          <h3>Descontos fixos</h3>
+          {c.fixos.length === 0 && <p className="pequeno mudo">Nenhum desconto fixo neste mês.</p>}
+          <ul className="pl-lista">
+            {c.fixos.map((f) => (
+              <li key={f.id}>
+                <span>{f.descricao}<span className="pequeno mudo"> · desde {nomeMes(f.desde, true)}{f.ate ? ` até ${nomeMes(f.ate, true)}` : ""}</span></span>
+                <b className="neg">− {brl(f.valor)}</b>
+                {pode && <button className="pl-x" title={f.desde === p.mes ? "Apagar" : "Encerrar (vale até o mês passado)"} disabled={pend}
+                  onClick={() => rodar(() => encerrarFixo(f.id, f.desde === p.mes ? null : somaComp(p.mes, -1)))}>×</button>}
+              </li>
+            ))}
+          </ul>
+          {pode && (
+            <form className="pl-form" onSubmit={(ev) => { ev.preventDefault(); rodar(async () => { const r = await addFixo(p.diretor.id, fDesc, fVal, p.mes, fAte); if (r.ok) { setFDesc(""); setFVal(""); setFAte(""); } return r; }); }}>
+              <input placeholder="Descrição (plano de saúde…)" value={fDesc} onChange={(e) => setFDesc(e.target.value)} />
+              <input placeholder="Valor" inputMode="decimal" value={fVal} onChange={(e) => setFVal(e.target.value)} style={{ width: 110 }} />
+              <input type="month" title="Até (opcional)" value={fAte} min={p.mes} onChange={(e) => setFAte(e.target.value)} style={{ width: 150 }} />
+              <button className="botao secundario" disabled={pend}>+ Desconto</button>
+            </form>
+          )}
+        </div>
+
+        {/* Resumo da conta */}
+        <aside className="pl-resumo">
+          <h3 style={{ marginTop: 0 }}>Conta do mês</h3>
+          <div className="pl-r"><span>Pró-labore</span><b>{brl(c.prolabore)}</b></div>
+          <div className="pl-r"><span>+ Bônus</span><b className="pos">{brl(c.totalBonus)}</b></div>
+          <div className="pl-r"><span>− Gastos descontados</span><b className="neg">{brl(c.totalGastos)}</b></div>
+          <div className="pl-r"><span>− Descontos fixos</span><b className="neg">{brl(c.totalFixos)}</b></div>
+          <div className="pl-r"><span>− INSS / IRPF (Flow)</span><b className="neg">{brl(c.totalImpostos)}</b></div>
+          <div className="pl-r total"><span>= A receber</span><b>{brl(c.aReceber)}</b></div>
+          <div className="pl-r"><span>− Já pago (Pró-labore no Flow)</span><b>{brl(c.totalPago)}</b></div>
+          <div className="pl-r"><span>Saldo do mês</span><b>{brl(c.saldoMes)}</b></div>
+          {anterior && <div className="pl-r mudo"><span>Em haver até {nomeMes(anterior.comp, true)}</span><b>{brl(anterior.emHaver)}</b></div>}
+          <div className="pl-r destaque"><span>Em haver</span><b>{brl(c.emHaver)}</b></div>
+        </aside>
+      </div>
+
+      {/* Títulos do Flow */}
+      <h3>Para marcar <span className="contador">{c.pendentes.length}</span></h3>
+      <p className="pequeno mudo" style={{ marginTop: 0 }}>Gastos do centro de custo do diretor no Flow. O que você decidir numa natureza vira sugestão para os próximos títulos dela.</p>
+      {c.pendentes.length === 0 ? <p className="pequeno mudo">Nada pendente.</p> : (
+        <>
+          {p.podeEditar && !c.fechado && (
+            <div className="pl-lote">
+              {comSugestao.length > 0 && <button className="botao" disabled={pend} onClick={() => rodar(async () => {
+                const sim = comSugestao.filter((l) => l.sugestao).map((l) => l.chave), nao = comSugestao.filter((l) => !l.sugestao).map((l) => l.chave);
+                const a = sim.length ? await marcar(sim, true) : { ok: "" }; if (a.erro) return a;
+                return nao.length ? marcar(nao, false) : a;
+              })}>Aceitar as {comSugestao.length} sugestões</button>}
+              <button className="botao secundario" disabled={pend} onClick={() => rodar(() => marcar(c.pendentes.map((l) => l.chave), false))}>Nenhum desconta</button>
+            </div>
+          )}
+          <TabelaLanc linhas={c.pendentes} acoes={p.podeEditar && !c.fechado ? (l) => (
+            <span className="pl-botoes">
+              <button className={`pl-b${l.sugestao === true ? " sug" : ""}`} disabled={pend} onClick={() => rodar(() => marcar([l.chave], true))}>Descontar</button>
+              <button className={`pl-b${l.sugestao === false ? " sug" : ""}`} disabled={pend} onClick={() => rodar(() => marcar([l.chave], false))}>Não descontar</button>
+            </span>
+          ) : undefined} sugestao />
+        </>
+      )}
+
+      <Recolhe titulo={`Descontados de ${nome}`} n={c.gastosDescontados.length} total={c.totalGastos}>
+        <TabelaLanc linhas={c.gastosDescontados} acoes={pode ? (l) => <button className="pl-b" disabled={pend} onClick={() => rodar(() => desmarcar(l.chave))}>Desfazer</button> : undefined} />
+      </Recolhe>
+      <Recolhe titulo="Não descontados (despesa da empresa)" n={c.naoDescontados.length}>
+        <TabelaLanc linhas={c.naoDescontados} acoes={pode ? (l) => <button className="pl-b" disabled={pend} onClick={() => rodar(() => desmarcar(l.chave))}>Desfazer</button> : undefined} />
+      </Recolhe>
+      <Recolhe titulo="INSS e IRPF (Flow)" n={c.impostos.length} total={c.totalImpostos}><TabelaLanc linhas={c.impostos} /></Recolhe>
+      <Recolhe titulo="Pagos (natureza Pró-labore)" n={c.pagos.length} total={c.totalPago}><TabelaLanc linhas={c.pagos} /></Recolhe>
+      <Recolhe titulo="Fora da conta (Distribuição entre os sócios)" n={c.fora.length}><TabelaLanc linhas={c.fora} /></Recolhe>
+    </section>
+  );
+}
+
+function Recolhe({ titulo, n, total, children }: { titulo: string; n: number; total?: number; children: React.ReactNode }) {
+  if (!n) return null;
+  return <details className="pl-recolhe"><summary>{titulo} <span className="contador">{n}</span>{total != null && <span className="mudo"> · {brl(total)}</span>}</summary>{children}</details>;
+}
+
+function TabelaLanc({ linhas, acoes, sugestao }: { linhas: Lanc[]; acoes?: (l: Lanc) => React.ReactNode; sugestao?: boolean }) {
+  return (
+    <div className="tabela-caixa"><table className="pl-tabela">
+      <thead><tr><th>Baixa</th><th>Fornecedor</th><th>Natureza</th><th className="num">Valor</th>{sugestao && <th>Sugestão</th>}{acoes && <th></th>}</tr></thead>
+      <tbody>{linhas.map((l) => (
+        <tr key={l.chave}>
+          <td>{dBR(l.data_baixa)}</td>
+          <td>{l.pessoa ?? "—"}{l.descricao && <div className="pequeno mudo">{l.descricao.slice(0, 90)}</div>}</td>
+          <td>{l.natureza ?? "—"}</td>
+          <td className="num">{brl(Number(l.valor))}</td>
+          {sugestao && <td className="pequeno">{l.sugestao === null ? <span className="mudo">—</span> : l.sugestao ? "descontar" : "não descontar"}</td>}
+          {acoes && <td className="pl-acao-cel">{acoes(l)}</td>}
+        </tr>
+      ))}</tbody>
+    </table></div>
+  );
+}
+
+/* ----------------------------------------------------------- ano */
+function Ano(p: Props) {
+  const ano = p.mes.slice(0, 4);
+  const ativos = p.diretores.filter((d) => d.ativo);
+  const linhasDe = (id: string) => (p.contas[id] ?? []).filter((c) => c.comp.startsWith(ano) && c.comp <= p.atual);
+  const sum = (l: ContaMes[], f: (c: ContaMes) => number) => l.reduce((s, c) => s + f(c), 0);
+  const exportar = () => {
+    const cab = ["Diretor", "Mês", ...p.empresas.map((e) => e.nome), "Pró-labore", "Bônus", "Gastos descontados", "Descontos fixos", "INSS/IRPF", "A receber", "Pago", "Saldo do mês", "Em haver"];
+    const n = (v: number) => v.toFixed(2).replace(".", ",");
+    const rows = ativos.flatMap((d) => linhasDe(d.id).map((c) => [d.perfil_nome ?? d.nome, c.comp, ...c.porEmpresa.map((x) => n(x.valor)), n(c.prolabore), n(c.totalBonus), n(c.totalGastos), n(c.totalFixos), n(c.totalImpostos), n(c.aReceber), n(c.totalPago), n(c.saldoMes), n(c.emHaver)]));
+    const csv = "﻿" + [cab, ...rows].map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = `prolabore-${ano}.csv`; a.click();
+  };
+  return (
+    <>
+      <div className="pl-mesnav">
+        {Number(ano) > Number(INICIO.slice(0, 4)) ? <Link href={`/prolabore?aba=ano&mes=${Number(ano) - 1}-12`}>‹</Link> : <span className="mudo">‹</span>}
+        <strong>{ano}</strong>
+        <Link href={`/prolabore?aba=ano&mes=${Number(ano) + 1}-01`}>›</Link>
+        <button className="botao secundario" style={{ marginLeft: "auto" }} onClick={exportar}>Exportar planilha</button>
+      </div>
+      <div className="pl-cards">
+        {ativos.map((d, i) => {
+          const l = linhasDe(d.id);
+          return (
+            <div key={d.id} className="pl-card" style={{ borderTopColor: CORES[i % CORES.length] }}>
+              <div className="pl-card-topo"><Avatar nome={d.perfil_nome ?? d.nome} foto={d.foto} tamanho={36} /><strong>{d.perfil_nome ?? d.nome}</strong></div>
+              <span className="pl-rotulo">Em haver no fim do período</span>
+              <span className="pl-grande">{brl(l.at(-1)?.emHaver ?? 0)}</span>
+              <div className="pl-linha"><span>Pró-labore</span><b>{brl(sum(l, (c) => c.prolabore))}</b></div>
+              <div className="pl-linha"><span>Bônus</span><b>{brl(sum(l, (c) => c.totalBonus))}</b></div>
+              <div className="pl-linha"><span>Descontos e impostos</span><b>{brl(sum(l, (c) => c.totalGastos + c.totalFixos + c.totalImpostos))}</b></div>
+              <div className="pl-linha"><span>Pago</span><b>{brl(sum(l, (c) => c.totalPago))}</b></div>
+              {p.empresas.map((e) => <div key={e.id} className="pl-linha pequeno mudo"><span>{e.nome}</span><span>{brl(sum(l, (c) => c.porEmpresa.find((x) => x.empresa === e.id)?.valor ?? 0))}</span></div>)}
+            </div>
+          );
+        })}
+      </div>
+      {ativos.map((d) => {
+        const l = linhasDe(d.id);
+        if (!l.length) return null;
+        return (
+          <section key={d.id} className="cartao" style={{ marginTop: 16 }}>
+            <h2 style={{ marginTop: 0 }}>{d.perfil_nome ?? d.nome}</h2>
+            <div className="tabela-caixa"><table className="pl-tabela">
+              <thead><tr><th>Mês</th><th className="num">Pró-labore</th><th className="num">Bônus</th><th className="num">Descontos</th><th className="num">INSS/IRPF</th><th className="num">A receber</th><th className="num">Pago</th><th className="num">Em haver</th><th></th></tr></thead>
+              <tbody>
+                {l.map((c) => (
+                  <tr key={c.comp}>
+                    <td><Link href={`/prolabore?mes=${c.comp}&diretor=${d.id}`}>{nomeMes(c.comp)}</Link></td>
+                    <td className="num">{brl(c.prolabore)}</td><td className="num">{brl(c.totalBonus)}</td><td className="num">{brl(c.totalGastos + c.totalFixos)}</td>
+                    <td className="num">{brl(c.totalImpostos)}</td><td className="num"><b>{brl(c.aReceber)}</b></td><td className="num">{brl(c.totalPago)}</td>
+                    <td className="num"><b>{brl(c.emHaver)}</b></td><td className="pequeno">{c.fechado ? "fechado" : c.pendentes.length ? `${c.pendentes.length} p/ marcar` : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+/* ----------------------------------------------------------- diretores */
+function Config(p: Props) {
+  return (
+    <section className="cartao">
+      <h2 style={{ marginTop: 0 }}>Diretores</h2>
+      <p className="pequeno mudo">Cada diretor é um centro de custo do Flow: os gastos desse centro aparecem para marcar e a natureza Pró-labore conta como já pago.</p>
+      {p.diretores.map((d) => <LinhaDiretor key={d.id} d={d} {...p} />)}
+    </section>
+  );
+}
+function LinhaDiretor({ d, pessoas, centros, podeEditar }: Props & { d: Diretor }) {
+  const [nome, setNome] = useState(d.nome), [perfil, setPerfil] = useState(d.perfil_id ?? ""), [centro, setCentro] = useState(d.centro_id ? String(d.centro_id) : ""), [ativo, setAtivo] = useState(d.ativo);
+  const { pend, msg, rodar } = useAcao();
+  return (
+    <form className="pl-dir" onSubmit={(e) => { e.preventDefault(); rodar(() => salvarDiretor(d.id, { nome, perfil_id: perfil || null, centro_id: centro ? Number(centro) : null, ativo })); }}>
+      <label>Nome<input value={nome} onChange={(e) => setNome(e.target.value)} disabled={!podeEditar} /></label>
+      <label>Pessoa (diretoria)<select value={perfil} onChange={(e) => setPerfil(e.target.value)} disabled={!podeEditar}>
+        <option value="">— ninguém —</option>{pessoas.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></label>
+      <label>Centro de custo no Flow<select value={centro} onChange={(e) => setCentro(e.target.value)} disabled={!podeEditar}>
+        <option value="">— nenhum —</option>{centros.map((x) => <option key={x.id} value={x.id}>{x.descricao}</option>)}</select></label>
+      <label className="pl-check"><input type="checkbox" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} disabled={!podeEditar} /> Ativo</label>
+      {podeEditar && <button className="botao secundario" disabled={pend}>Salvar</button>}
+      <Aviso msg={msg} />
+    </form>
+  );
+}
