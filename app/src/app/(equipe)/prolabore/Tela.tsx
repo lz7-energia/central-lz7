@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Avatar } from "@/components/Avatar";
 import { nomeMes, somaComp, INICIO, type ContaMes, type Diretor, type Lanc } from "@/lib/prolabore-comum";
-import { addBonus, addFixo, apagarBonus, desmarcar, editarBonus, editarFixo, encerrarFixo, fecharMes, marcar, salvarDiretor, salvarValor, type R } from "./acoes";
+import { addBonus, addFixo, addMovimento, apagarBonus, apagarMovimento, desmarcar, editarBonus, editarFixo, encerrarFixo, fecharMes, marcar, salvarDiretor, salvarValor, type R } from "./acoes";
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dBR = (d: string) => d.split("-").reverse().join("/");
@@ -67,10 +67,11 @@ export function TelaProlabore(p: Props) {
                         <Avatar nome={d.perfil_nome ?? d.nome} foto={d.foto} tamanho={40} />
                         <div><strong>{d.perfil_nome ?? d.nome}</strong><div className="pequeno mudo">{d.perfil_nome ? d.nome : "sem pessoa ligada"}</div></div>
                       </div>
-                      <span className="pl-rotulo">Em haver</span>
+                      <span className="pl-rotulo">Em haver · disponível para retirar</span>
                       <span className={`pl-grande${c.emHaver < 0 ? " negativo" : ""}`}>{brl(c.emHaver)}</span>
                       <div className="pl-linha"><span>A receber no mês</span><b>{brl(c.aReceber)}</b></div>
-                      <div className="pl-linha"><span>Já pago no mês</span><b>{brl(c.totalPago)}</b></div>
+                      {c.totalCreditos > 0 && <div className="pl-linha"><span>Créditos no mês</span><b>{brl(c.totalCreditos)}</b></div>}
+                      <div className="pl-linha"><span>Retirado no mês</span><b>{brl(c.totalRetiradas)}</b></div>
                       <div className="pl-selos">
                         {c.fechado && <span className="pl-selo ok">Mês fechado</span>}
                         {c.pendentes.length > 0 && <span className="pl-selo alerta">{c.pendentes.length} para marcar</span>}
@@ -92,14 +93,14 @@ export function TelaProlabore(p: Props) {
 /* ----------------------------------------------------------- comparação e histórico */
 function Comparativo(p: Props & { ativos: Diretor[] }) {
   const linhas = p.ativos.map((d, i) => ({ d, cor: CORES[i % CORES.length], c: p.contas[d.id]?.find((x) => x.comp === p.mes) }));
-  const max = Math.max(1, ...linhas.flatMap((l) => (l.c ? [l.c.aReceber, l.c.totalPago, Math.abs(l.c.emHaver)] : [])));
+  const max = Math.max(1, ...linhas.flatMap((l) => (l.c ? [Math.abs(l.c.aReceber), l.c.totalRetiradas, Math.abs(l.c.emHaver)] : [])));
   const meses = (p.contas[p.ativos[0]?.id] ?? []).map((c) => c.comp).filter((c) => c <= p.mes).slice(-12);
   const maxH = Math.max(1, ...p.ativos.flatMap((d) => (p.contas[d.id] ?? []).filter((c) => meses.includes(c.comp)).map((c) => Math.abs(c.emHaver))));
   return (
     <div className="pl-graficos">
       <section className="cartao">
         <h2>Comparar diretores · {nomeMes(p.mes, true)}</h2>
-        {[["A receber", "aReceber"], ["Já pago", "totalPago"], ["Em haver", "emHaver"]].map(([rot, campo]) => (
+        {[["A receber", "aReceber"], ["Retirado", "totalRetiradas"], ["Disponível", "emHaver"]].map(([rot, campo]) => (
           <div key={campo} className="pl-barras">
             <span className="pl-barras-rot">{rot}</span>
             <div>
@@ -118,7 +119,7 @@ function Comparativo(p: Props & { ativos: Diretor[] }) {
         <Legenda ativos={p.ativos} />
       </section>
       <section className="cartao">
-        <h2>Em haver mês a mês</h2>
+        <h2>Em haver (disponível) mês a mês</h2>
         <div className="pl-colunas">
           {meses.map((m) => (
             <div key={m} className="pl-coluna">
@@ -148,6 +149,9 @@ function Ficha(p: Props & { diretor: Diretor }) {
   const { pend, msg, rodar } = useAcao();
   const [bDesc, setBDesc] = useState(""), [bVal, setBVal] = useState("");
   const [fDesc, setFDesc] = useState(""), [fVal, setFVal] = useState(""), [fAte, setFAte] = useState("");
+  const hojeLocal = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+  const [mTipo, setMTipo] = useState<"retirada" | "credito">("retirada"), [mVal, setMVal] = useState(""), [mDesc, setMDesc] = useState("");
+  const [mData, setMData] = useState(hojeLocal.slice(0, 7) === p.mes ? hojeLocal : `${p.mes}-01`);
   if (!c) return null;
   const pode = p.podeEditar && !c.fechado;
   const nome = p.diretor.perfil_nome ?? p.diretor.nome;
@@ -176,6 +180,42 @@ function Ficha(p: Props & { diretor: Diretor }) {
 
       <div className="pl-grade">
         <div>
+          {/* Em haver: créditos e retiradas */}
+          <div className="pl-saldo">
+            <div className="pl-saldo-topo">
+              <div><span className="pl-rotulo">Disponível para retirar</span><div className={`pl-grande${c.emHaver < 0 ? " negativo" : ""}`}>{brl(c.emHaver)}</div></div>
+              <p className="pequeno mudo" style={{ margin: 0, maxWidth: 360 }}>O que sobra de cada mês e os créditos avulsos somam aqui; cada retirada lançada abate na hora.</p>
+            </div>
+            {pode && (
+              <form className="pl-form" onSubmit={(ev) => { ev.preventDefault(); rodar(async () => {
+                const r = await addMovimento(p.diretor.id, mTipo, mData, mVal, mDesc);
+                if (r.ok) { setMVal(""); setMDesc(""); }
+                return r;
+              }); }}>
+                <div className="pl-toggle">
+                  <button type="button" className={mTipo === "retirada" ? "on desc" : ""} onClick={() => setMTipo("retirada")}>Retirada</button>
+                  <button type="button" className={mTipo === "credito" ? "on nao" : ""} onClick={() => setMTipo("credito")}>Crédito</button>
+                </div>
+                <input placeholder="Valor" inputMode="decimal" value={mVal} onChange={(e) => setMVal(e.target.value)} style={{ width: 120 }} />
+                <input type="date" value={mData} min={`${p.mes}-01`} max={`${p.mes}-31`} onChange={(e) => setMData(e.target.value)} style={{ width: 160 }} />
+                <input placeholder={mTipo === "retirada" ? "Observação (Pix, transferência…)" : "Motivo (valor combinado, lucro…)"} value={mDesc} onChange={(e) => setMDesc(e.target.value)} />
+                <button className="botao" disabled={pend}>{mTipo === "retirada" ? "Registrar retirada" : "Lançar crédito"}</button>
+              </form>
+            )}
+            {pode && mTipo === "retirada" && (() => { const v = Number(mVal.replace(/\./g, "").replace(",", ".")); return v > c.emHaver ? <p className="pequeno" style={{ color: "#b4471f", margin: "4px 0 0" }}>Essa retirada passa do disponível ({brl(c.emHaver)}). Dá para lançar mesmo assim.</p> : null; })()}
+            {(c.creditos.length + c.retiradas.length) > 0 && (
+              <ul className="pl-lista" style={{ marginTop: 8 }}>
+                {[...c.creditos, ...c.retiradas].sort((a, b) => a.data.localeCompare(b.data) || a.id - b.id).map((m) => (
+                  <li key={m.id}>
+                    <span>{dBR(m.data)} · {m.tipo === "credito" ? "Crédito" : "Retirada"}{m.descricao && <span className="pequeno mudo"> · {m.descricao}</span>}</span>
+                    <b className={m.tipo === "credito" ? "pos" : "neg"}>{m.tipo === "credito" ? "+" : "−"} {brl(m.valor)}</b>
+                    {pode && <button className="pl-x" title="Apagar" disabled={pend} onClick={() => rodar(() => apagarMovimento(m.id))}>×</button>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           {/* Pró-labore por empresa */}
           <h3>Pró-labore por empresa</h3>
           <div className="pl-empresas">
@@ -238,11 +278,13 @@ function Ficha(p: Props & { diretor: Diretor }) {
           <div className="pl-r"><span>− Gastos descontados</span><b className="neg">{brl(c.totalGastos)}</b></div>
           <div className="pl-r"><span>− Descontos fixos</span><b className="neg">{brl(c.totalFixos)}</b></div>
           <div className="pl-r"><span>− INSS / IRPF (Flow)</span><b className="neg">{brl(c.totalImpostos)}</b></div>
-          <div className="pl-r total"><span>= A receber</span><b>{brl(c.aReceber)}</b></div>
-          <div className="pl-r"><span>− Já pago (Pró-labore no Flow)</span><b>{brl(c.totalPago)}</b></div>
+          <div className="pl-r total"><span>= A receber no mês</span><b>{brl(c.aReceber)}</b></div>
+          <div className="pl-r"><span>+ Créditos avulsos</span><b className="pos">{brl(c.totalCreditos)}</b></div>
+          <div className="pl-r"><span>− Retiradas</span><b className="neg">{brl(c.totalRetiradas)}</b></div>
           <div className="pl-r"><span>Saldo do mês</span><b>{brl(c.saldoMes)}</b></div>
           {anterior && <div className="pl-r mudo"><span>Em haver até {nomeMes(anterior.comp, true)}</span><b>{brl(anterior.emHaver)}</b></div>}
-          <div className="pl-r destaque"><span>Em haver</span><b>{brl(c.emHaver)}</b></div>
+          <div className="pl-r destaque"><span>Disponível para retirar</span><b>{brl(c.emHaver)}</b></div>
+          {c.totalPago > 0 && <div className="pl-r mudo pequeno"><span>Pago pelo Flow (Pró-labore), só informação</span><span>{brl(c.totalPago)}</span></div>}
         </aside>
       </div>
 
@@ -250,7 +292,7 @@ function Ficha(p: Props & { diretor: Diretor }) {
       <TitulosFlow c={c} pode={pode} pend={pend} rodar={rodar} nome={nome} />
 
       <Recolhe titulo="INSS e IRPF (Flow)" n={c.impostos.length} total={c.totalImpostos}><TabelaLanc linhas={c.impostos} /></Recolhe>
-      <Recolhe titulo="Pagos (natureza Pró-labore)" n={c.pagos.length} total={c.totalPago}><TabelaLanc linhas={c.pagos} /></Recolhe>
+      <Recolhe titulo="Pagos pelo Flow na natureza Pró-labore (só informação, não abate)" n={c.pagos.length} total={c.totalPago}><TabelaLanc linhas={c.pagos} /></Recolhe>
       <Recolhe titulo="Fora da conta (Distribuição entre os sócios)" n={c.fora.length}><TabelaLanc linhas={c.fora} /></Recolhe>
     </section>
   );
@@ -363,9 +405,9 @@ function Ano(p: Props) {
   const linhasDe = (id: string) => (p.contas[id] ?? []).filter((c) => c.comp.startsWith(ano) && c.comp <= p.atual);
   const sum = (l: ContaMes[], f: (c: ContaMes) => number) => l.reduce((s, c) => s + f(c), 0);
   const exportar = () => {
-    const cab = ["Diretor", "Mês", ...p.empresas.map((e) => e.nome), "Pró-labore", "Bônus", "Gastos descontados", "Descontos fixos", "INSS/IRPF", "A receber", "Pago", "Saldo do mês", "Em haver"];
+    const cab = ["Diretor", "Mês", ...p.empresas.map((e) => e.nome), "Pró-labore", "Bônus", "Gastos descontados", "Descontos fixos", "INSS/IRPF", "A receber", "Créditos", "Retiradas", "Saldo do mês", "Em haver (disponível)", "Pago pelo Flow (informação)"];
     const n = (v: number) => v.toFixed(2).replace(".", ",");
-    const rows = ativos.flatMap((d) => linhasDe(d.id).map((c) => [d.perfil_nome ?? d.nome, c.comp, ...c.porEmpresa.map((x) => n(x.valor)), n(c.prolabore), n(c.totalBonus), n(c.totalGastos), n(c.totalFixos), n(c.totalImpostos), n(c.aReceber), n(c.totalPago), n(c.saldoMes), n(c.emHaver)]));
+    const rows = ativos.flatMap((d) => linhasDe(d.id).map((c) => [d.perfil_nome ?? d.nome, c.comp, ...c.porEmpresa.map((x) => n(x.valor)), n(c.prolabore), n(c.totalBonus), n(c.totalGastos), n(c.totalFixos), n(c.totalImpostos), n(c.aReceber), n(c.totalCreditos), n(c.totalRetiradas), n(c.saldoMes), n(c.emHaver), n(c.totalPago)]));
     const csv = "﻿" + [cab, ...rows].map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(";")).join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = `prolabore-${ano}.csv`; a.click();
   };
@@ -383,12 +425,13 @@ function Ano(p: Props) {
           return (
             <div key={d.id} className="pl-card" style={{ borderTopColor: CORES[i % CORES.length] }}>
               <div className="pl-card-topo"><Avatar nome={d.perfil_nome ?? d.nome} foto={d.foto} tamanho={36} /><strong>{d.perfil_nome ?? d.nome}</strong></div>
-              <span className="pl-rotulo">Em haver no fim do período</span>
+              <span className="pl-rotulo">Disponível no fim do período</span>
               <span className="pl-grande">{brl(l.at(-1)?.emHaver ?? 0)}</span>
               <div className="pl-linha"><span>Pró-labore</span><b>{brl(sum(l, (c) => c.prolabore))}</b></div>
               <div className="pl-linha"><span>Bônus</span><b>{brl(sum(l, (c) => c.totalBonus))}</b></div>
               <div className="pl-linha"><span>Descontos e impostos</span><b>{brl(sum(l, (c) => c.totalGastos + c.totalFixos + c.totalImpostos))}</b></div>
-              <div className="pl-linha"><span>Pago</span><b>{brl(sum(l, (c) => c.totalPago))}</b></div>
+              <div className="pl-linha"><span>Créditos avulsos</span><b>{brl(sum(l, (c) => c.totalCreditos))}</b></div>
+              <div className="pl-linha"><span>Retiradas</span><b>{brl(sum(l, (c) => c.totalRetiradas))}</b></div>
               {p.empresas.map((e) => <div key={e.id} className="pl-linha pequeno mudo"><span>{e.nome}</span><span>{brl(sum(l, (c) => c.porEmpresa.find((x) => x.empresa === e.id)?.valor ?? 0))}</span></div>)}
             </div>
           );
@@ -401,13 +444,13 @@ function Ano(p: Props) {
           <section key={d.id} className="cartao" style={{ marginTop: 16 }}>
             <h2 style={{ marginTop: 0 }}>{d.perfil_nome ?? d.nome}</h2>
             <div className="tabela-caixa"><table className="pl-tabela">
-              <thead><tr><th>Mês</th><th className="num">Pró-labore</th><th className="num">Bônus</th><th className="num">Descontos</th><th className="num">INSS/IRPF</th><th className="num">A receber</th><th className="num">Pago</th><th className="num">Em haver</th><th></th></tr></thead>
+              <thead><tr><th>Mês</th><th className="num">Pró-labore</th><th className="num">Bônus</th><th className="num">Descontos</th><th className="num">INSS/IRPF</th><th className="num">A receber</th><th className="num">Créditos</th><th className="num">Retiradas</th><th className="num">Disponível</th><th></th></tr></thead>
               <tbody>
                 {l.map((c) => (
                   <tr key={c.comp}>
                     <td><Link href={`/prolabore?mes=${c.comp}&diretor=${d.id}`}>{nomeMes(c.comp)}</Link></td>
                     <td className="num">{brl(c.prolabore)}</td><td className="num">{brl(c.totalBonus)}</td><td className="num">{brl(c.totalGastos + c.totalFixos)}</td>
-                    <td className="num">{brl(c.totalImpostos)}</td><td className="num"><b>{brl(c.aReceber)}</b></td><td className="num">{brl(c.totalPago)}</td>
+                    <td className="num">{brl(c.totalImpostos)}</td><td className="num"><b>{brl(c.aReceber)}</b></td><td className="num">{brl(c.totalCreditos)}</td><td className="num">{brl(c.totalRetiradas)}</td>
                     <td className="num"><b>{brl(c.emHaver)}</b></td><td className="pequeno">{c.fechado ? "fechado" : c.pendentes.length ? `${c.pendentes.length} p/ marcar` : ""}</td>
                   </tr>
                 ))}
@@ -425,7 +468,7 @@ function Config(p: Props) {
   return (
     <section className="cartao">
       <h2 style={{ marginTop: 0 }}>Diretores</h2>
-      <p className="pequeno mudo">Cada diretor é um centro de custo do Flow: os gastos desse centro aparecem para marcar e a natureza Pró-labore conta como já pago.</p>
+      <p className="pequeno mudo">Cada diretor é um centro de custo do Flow: os gastos desse centro aparecem para marcar e o que ele retira é lançado na ficha (Registrar retirada).</p>
       {p.diretores.map((d) => <LinhaDiretor key={d.id} d={d} {...p} />)}
     </section>
   );

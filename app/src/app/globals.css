@@ -941,3 +941,6 @@ tr.pl-pendente td { background: #fffaf2; }
 .pl-editando { gap: 6px !important; flex-wrap: wrap; }
 .pl-editando input:first-child { flex: 1; min-width: 160px; }
 .pl-barra-linha span { white-space: nowrap; }
+.pl-saldo { border: 1px solid #cfe0d8; background: #f6fbf8; border-radius: 12px; padding: 14px 16px; margin-bottom: 6px; }
+.pl-saldo-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.pl-saldo .pl-grande { margin: 0; }

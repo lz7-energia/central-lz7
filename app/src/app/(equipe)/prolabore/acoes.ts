@@ -86,3 +86,15 @@ export async function editarFixo(id: number, descricao: string, valor: string, a
   if (!descricao.trim()) return { erro: "Informe a descrição do desconto." };
   return fim(await c.sb.from("pl_descontos_fixos").update({ descricao: descricao.trim().slice(0, 200), valor: v, ate: ate || null }).eq("id", id), "Desconto fixo alterado.");
 }
+
+export async function addMovimento(diretor: string, tipo: "credito" | "retirada", data: string, valor: string, descricao: string): Promise<R> {
+  const c = await cliente(); if ("erro" in c) return { erro: c.erro };
+  const v = valorDe(valor); if (!(v > 0)) return { erro: "Informe o valor." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return { erro: "Informe a data." };
+  const r = await c.sb.from("pl_movimentos").insert({ diretor_id: diretor, tipo, data, valor: v, descricao: descricao.trim().slice(0, 200) || null });
+  return fim(r, tipo === "credito" ? "Crédito lançado no em haver." : "Retirada registrada.");
+}
+export async function apagarMovimento(id: number): Promise<R> {
+  const c = await cliente(); if ("erro" in c) return { erro: c.erro };
+  return fim(await c.sb.from("pl_movimentos").delete().eq("id", id), "Lançamento apagado.");
+}
