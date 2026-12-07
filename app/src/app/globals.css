@@ -925,3 +925,19 @@ a.pl-card:hover { box-shadow: 0 4px 14px rgba(18,71,53,.12); }
 .pl-graficos .cartao { margin: 0; }
 .pl-mesnav strong::first-letter { text-transform: uppercase; }
 .pl-rec td.num, .pl-tabela .num { text-align: right; white-space: nowrap; }
+.pl-filtros { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.pl-filtros > button:not(.botao) { border: 1px solid #c9d2ce; background: #fff; border-radius: 999px; padding: 4px 12px; font-size: .84rem; cursor: pointer; }
+.pl-filtros > button.ativo { background: #124735; border-color: #124735; color: #fff; }
+.pl-toggle { display: inline-flex; border: 1px solid #c9d2ce; border-radius: 8px; overflow: hidden; }
+.pl-toggle button { border: 0; background: #fff; padding: 5px 11px; font-size: .82rem; cursor: pointer; color: #46554f; }
+.pl-toggle button + button { border-left: 1px solid #c9d2ce; }
+.pl-toggle button:hover:not(:disabled) { background: #f1f5f3; }
+.pl-toggle button.sug { background: #fff7e6; color: #9a4d10; font-weight: 700; }
+.pl-toggle button.on.desc { background: #b4471f; color: #fff; font-weight: 700; }
+.pl-toggle button.on.nao { background: #1f6b47; color: #fff; font-weight: 700; }
+.pl-toggle.so-ler button { cursor: default; }
+.pl-toggle button:disabled { cursor: default; }
+tr.pl-pendente td { background: #fffaf2; }
+.pl-editando { gap: 6px !important; flex-wrap: wrap; }
+.pl-editando input:first-child { flex: 1; min-width: 160px; }
+.pl-barra-linha span { white-space: nowrap; }

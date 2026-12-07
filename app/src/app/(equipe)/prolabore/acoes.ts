@@ -7,13 +7,13 @@ export type R = { ok?: string; erro?: string };
 
 const erro = (e: { code?: string; message?: string }) =>
   e.code === "55000" || e.code === "22023" ? e.message ?? "Não foi possível." :
-  e.code === "42501" || /row-level security/i.test(e.message ?? "") ? "Só a diretoria pode mudar o pró-labore." : "Não foi possível salvar.";
+  e.code === "42501" || /row-level security/i.test(e.message ?? "") ? "Só a diretoria e o administrador podem mudar o pró-labore." : "Não foi possível salvar.";
 const valorDe = (v: unknown) => { const n = Number(String(v ?? "").replace(/\s|R\$/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")); return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
 
 async function cliente() {
   const p = await perfilAtual();
   if (!p) return { erro: "Sessão expirada. Entre de novo." } as const;
-  if (p.papel !== "diretoria") return { erro: "Só a diretoria pode mudar o pró-labore." } as const;
+  if (p.papel !== "diretoria" && p.papel !== "admin") return { erro: "Só a diretoria e o administrador podem mudar o pró-labore." } as const;
   return { sb: await supabaseUsuario() } as const;
 }
 const fim = (r: { error: { code?: string; message?: string } | null }, ok: string): R => {
@@ -72,4 +72,17 @@ export async function salvarDiretor(id: string, campos: { nome: string; perfil_i
   const c = await cliente(); if ("erro" in c) return { erro: c.erro };
   if (!campos.nome.trim()) return { erro: "Informe o nome." };
   return fim(await c.sb.from("pl_diretores").update({ ...campos, nome: campos.nome.trim() }).eq("id", id), "Diretor salvo.");
+}
+
+export async function editarBonus(id: number, descricao: string, valor: string): Promise<R> {
+  const c = await cliente(); if ("erro" in c) return { erro: c.erro };
+  const v = valorDe(valor); if (!(v > 0)) return { erro: "Informe o valor do bônus." };
+  if (!descricao.trim()) return { erro: "Informe a descrição do bônus." };
+  return fim(await c.sb.from("pl_bonus").update({ descricao: descricao.trim().slice(0, 200), valor: v }).eq("id", id), "Bônus alterado.");
+}
+export async function editarFixo(id: number, descricao: string, valor: string, ate: string): Promise<R> {
+  const c = await cliente(); if ("erro" in c) return { erro: c.erro };
+  const v = valorDe(valor); if (!(v > 0)) return { erro: "Informe o valor do desconto." };
+  if (!descricao.trim()) return { erro: "Informe a descrição do desconto." };
+  return fim(await c.sb.from("pl_descontos_fixos").update({ descricao: descricao.trim().slice(0, 200), valor: v, ate: ate || null }).eq("id", id), "Desconto fixo alterado.");
 }

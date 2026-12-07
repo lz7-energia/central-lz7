@@ -1459,6 +1459,13 @@ do $$ declare d uuid; c2 text; c3 text; c6 text; begin
   perform public.pl_fechar_mes(d, '2031-01', false);
   if (select fechado from public.pl_meses where diretor_id = d and comp = '2031-01') then raise exception 'não reabriu'; end if;
 end $$;
+select set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', false);  -- admin também grava (07/12/2026)
+do $$ declare d uuid; begin
+  select id into d from public.pl_diretores where nome = 'Diretor Teste';
+  insert into public.pl_bonus (diretor_id, comp, descricao, valor) values (d, '2031-02', 'Admin', 10);
+  update public.pl_bonus set valor = 20 where descricao = 'Admin';
+  if (select valor from public.pl_bonus where descricao = 'Admin') <> 20 then raise exception 'admin não editou'; end if;
+end $$;
 reset role;
 delete from public.pl_diretores where nome = 'Diretor Teste';
 delete from public.dfc_titulos where flow_id like 'PL%'; delete from public.dfc_naturezas where id between 801 and 804; delete from public.dfc_centros where id in (901, 902);
