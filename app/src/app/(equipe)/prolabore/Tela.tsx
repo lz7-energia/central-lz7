@@ -3,17 +3,22 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Avatar } from "@/components/Avatar";
-import { nomeMes, somaComp, INICIO, type ContaMes, type Diretor, type Lanc } from "@/lib/prolabore-comum";
-import { addBonus, addFixo, addMovimento, apagarBonus, apagarMovimento, desmarcar, editarBonus, editarFixo, encerrarFixo, fecharMes, marcar, salvarDiretor, salvarValor, type R } from "./acoes";
+import { nomeMes, somaComp, INICIO, type ContaMes, type Diretor, type EmHaver, type Lanc } from "@/lib/prolabore-comum";
+import { addBonus, addFixo, addMovimento, apagarBonus, apagarMovimento, desmarcar, editarBonus, editarFixo, encerrarFixo, fecharMes, marcar,
+  salvarDiretor, salvarEmHaver, salvarValor, type R } from "./acoes";
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const brl0 = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const dBR = (d: string) => d.split("-").reverse().join("/");
+const num2 = (v: number) => (v ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "");
 const CORES = ["#124735", "#2a78d6", "#b5651d", "#7b4bb7"];
 
+type Empresa = { id: string; nome: string; cor: string | null };
 type Props = {
-  aba: "mes" | "ano" | "config"; mes: string; atual: string; diretorSel: string | null;
-  diretores: Diretor[]; empresas: { id: string; nome: string; cor: string | null }[];
-  contas: Record<string, ContaMes[]>; pessoas: { id: string; nome: string }[]; centros: { id: number; descricao: string }[];
+  aba: "mes" | "ano" | "config"; mes: string; atual: string; diretorSel: string | null; hoje: string;
+  diretores: Diretor[]; empresas: Empresa[];
+  contas: Record<string, ContaMes[]>; emhaver: Record<string, EmHaver>;
+  pessoas: { id: string; nome: string }[]; centros: { id: number; descricao: string }[];
   podeEditar: boolean;
 };
 
@@ -24,153 +29,196 @@ function useAcao() {
   return { pend, msg, rodar };
 }
 const Aviso = ({ msg }: { msg: R | null }) => (msg ? <span className={`pl-aviso ${msg.erro ? "erro" : ""}`}>{msg.erro ?? msg.ok}</span> : null);
+const nomeEmp = (es: Empresa[], id: string) => es.find((e) => e.id === id)?.nome ?? "Sem empresa";
+const corEmp = (es: Empresa[], id: string) => es.find((e) => e.id === id)?.cor ?? "#9aa5a1";
+
+/* Campo de valor que salva ao sair (ou Enter) */
+function CampoValor({ valor, pode, salvar, largura }: { valor: number; pode: boolean; salvar: (t: string) => void; largura?: number }) {
+  if (!pode) return <b>{brl(valor)}</b>;
+  return (
+    <input key={valor} className="pl-campo" inputMode="decimal" defaultValue={num2(valor)} placeholder="0,00" style={largura ? { width: largura } : undefined}
+      onBlur={(ev) => { const t = ev.currentTarget.value; if (t !== num2(valor)) salvar(t || "0"); }}
+      onKeyDown={(ev) => { if (ev.key === "Enter") ev.currentTarget.blur(); }} />
+  );
+}
 
 export function TelaProlabore(p: Props) {
   const ativos = p.diretores.filter((d) => d.ativo);
+  const ano = Number(p.mes.slice(0, 4));
   const q = (extra: Record<string, string | null>) => {
     const u = new URLSearchParams({ mes: p.mes, ...(p.diretorSel ? { diretor: p.diretorSel } : {}), ...(p.aba !== "mes" ? { aba: p.aba } : {}) });
     for (const [k, v] of Object.entries(extra)) { if (v === null) u.delete(k); else u.set(k, v); }
     return `/prolabore?${u}`;
   };
   return (
-    <>
+    <div className="pl">
       <div className="cabecalho">
         <div>
           <h1>Pró-labore da diretoria</h1>
-          <p className="sub">Valores por empresa, bônus e descontos; conta a partir de {nomeMes(INICIO)}.{!p.podeEditar && " Só a diretoria e o administrador editam."}</p>
+          <p className="sub">Em haver do ano e pró-labore do mês, por empresa.{!p.podeEditar && " Só a diretoria e o administrador editam."}</p>
         </div>
         <div className="pl-abas">
-          <Link className={p.aba === "mes" ? "ativa" : ""} href={q({ aba: null })}>Mês</Link>
+          <Link className={p.aba === "mes" ? "ativa" : ""} href={q({ aba: null })}>Visão geral</Link>
           <Link className={p.aba === "ano" ? "ativa" : ""} href={q({ aba: "ano" })}>Ano</Link>
           <Link className={p.aba === "config" ? "ativa" : ""} href={q({ aba: "config" })}>Diretores</Link>
         </div>
       </div>
 
-      {p.aba === "config" ? <Config {...p} /> : p.aba === "ano" ? <Ano {...p} /> : (
+      {p.aba === "config" ? <Config {...p} /> : p.aba === "ano" ? <Ano {...p} /> : ativos.length === 0 ? (
+        <p className="mudo">Nenhum diretor cadastrado. Veja a aba Diretores.</p>
+      ) : (
         <>
-          <div className="pl-mesnav">
-            {p.mes > INICIO ? <Link href={q({ mes: somaComp(p.mes, -1) })} aria-label="Mês anterior">‹</Link> : <span className="mudo">‹</span>}
-            <strong>{nomeMes(p.mes)}</strong>
-            <Link href={q({ mes: somaComp(p.mes, 1) })} aria-label="Próximo mês">›</Link>
-            {p.mes !== p.atual && <Link className="pequeno" href={q({ mes: p.atual })}>voltar para o mês atual</Link>}
+          <div className="pl-cards">
+            {ativos.map((d, i) => {
+              const c = p.contas[d.id]?.find((x) => x.comp === p.mes);
+              const e = p.emhaver[d.id];
+              const pct = e && e.combinado > 0 ? Math.min(100, Math.max(0, (e.retirado / e.combinado) * 100)) : 0;
+              return (
+                <Link key={d.id} href={q({ diretor: d.id })} className={`pl-card${d.id === p.diretorSel ? " sel" : ""}`} style={{ borderTopColor: CORES[i % CORES.length] }}>
+                  <div className="pl-card-topo">
+                    <Avatar nome={d.perfil_nome ?? d.nome} foto={d.foto} tamanho={44} />
+                    <div><strong>{d.perfil_nome ?? d.nome}</strong><div className="pequeno mudo">{d.perfil_nome ? d.nome : ""}</div></div>
+                    {c && c.pendentes.length > 0 && <span className="pl-selo alerta" style={{ marginLeft: "auto" }}>{c.pendentes.length} para marcar</span>}
+                  </div>
+                  <span className="pl-rotulo">Em haver {ano} · ainda pode tirar</span>
+                  <span className={`pl-grande${e && e.disponivel < 0 ? " negativo" : ""}`}>{brl0(e?.disponivel ?? 0)}</span>
+                  <div className="pl-barra-progresso" title={`Retirado ${brl(e?.retirado ?? 0)} de ${brl(e?.combinado ?? 0)}`}><div style={{ width: `${pct}%` }} /></div>
+                  <span className="pequeno mudo">{e && e.combinado > 0 ? `${brl0(e.retirado)} retirados de ${brl0(e.combinado)} combinados` : "Nenhum valor combinado para o ano"}</span>
+                  {c && (
+                    <div className="pl-card-mes">
+                      <span>Pró-labore de {nomeMes(p.mes, true)}</span>
+                      <b>{brl(c.aReceber)}</b>
+                      <span className="pequeno mudo">{c.faltaPagar > 0.004 ? `falta pagar ${brl(c.faltaPagar)}` : c.aReceber > 0 ? "pago" : ""}</span>
+                    </div>
+                  )}
+                </Link>
+              );
+            })}
           </div>
-
-          {ativos.length === 0 ? <p className="mudo">Nenhum diretor cadastrado. Veja a aba Diretores.</p> : (
-            <>
-              <div className="pl-cards">
-                {ativos.map((d, i) => {
-                  const c = p.contas[d.id]?.find((x) => x.comp === p.mes);
-                  if (!c) return null;
-                  return (
-                    <Link key={d.id} href={q({ diretor: d.id })} className={`pl-card${d.id === p.diretorSel ? " sel" : ""}`} style={{ borderTopColor: CORES[i % CORES.length] }}>
-                      <div className="pl-card-topo">
-                        <Avatar nome={d.perfil_nome ?? d.nome} foto={d.foto} tamanho={40} />
-                        <div><strong>{d.perfil_nome ?? d.nome}</strong><div className="pequeno mudo">{d.perfil_nome ? d.nome : "sem pessoa ligada"}</div></div>
-                      </div>
-                      <span className="pl-rotulo">Em haver · disponível para retirar</span>
-                      <span className={`pl-grande${c.emHaver < 0 ? " negativo" : ""}`}>{brl(c.emHaver)}</span>
-                      <div className="pl-linha"><span>A receber no mês</span><b>{brl(c.aReceber)}</b></div>
-                      {c.totalCreditos > 0 && <div className="pl-linha"><span>Créditos no mês</span><b>{brl(c.totalCreditos)}</b></div>}
-                      <div className="pl-linha"><span>Retirado no mês</span><b>{brl(c.totalRetiradas)}</b></div>
-                      <div className="pl-selos">
-                        {c.fechado && <span className="pl-selo ok">Mês fechado</span>}
-                        {c.pendentes.length > 0 && <span className="pl-selo alerta">{c.pendentes.length} para marcar</span>}
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-              <Comparativo {...p} ativos={ativos} />
-              {p.diretorSel && <Ficha {...p} diretor={p.diretores.find((d) => d.id === p.diretorSel)!} />}
-            </>
-          )}
+          {p.diretorSel && <Detalhe {...p} diretor={p.diretores.find((d) => d.id === p.diretorSel)!} />}
         </>
       )}
+    </div>
+  );
+}
+
+/* ----------------------------------------------------------- detalhe do diretor */
+function Detalhe(p: Props & { diretor: Diretor }) {
+  const nome = p.diretor.perfil_nome ?? p.diretor.nome;
+  return (
+    <>
+      <EmHaverBloco {...p} nome={nome} />
+      <MesBloco {...p} nome={nome} />
     </>
   );
 }
 
-/* ----------------------------------------------------------- comparação e histórico */
-function Comparativo(p: Props & { ativos: Diretor[] }) {
-  const linhas = p.ativos.map((d, i) => ({ d, cor: CORES[i % CORES.length], c: p.contas[d.id]?.find((x) => x.comp === p.mes) }));
-  const max = Math.max(1, ...linhas.flatMap((l) => (l.c ? [Math.abs(l.c.aReceber), l.c.totalRetiradas, Math.abs(l.c.emHaver)] : [])));
-  const meses = (p.contas[p.ativos[0]?.id] ?? []).map((c) => c.comp).filter((c) => c <= p.mes).slice(-12);
-  const maxH = Math.max(1, ...p.ativos.flatMap((d) => (p.contas[d.id] ?? []).filter((c) => meses.includes(c.comp)).map((c) => Math.abs(c.emHaver))));
+function EmHaverBloco(p: Props & { diretor: Diretor; nome: string }) {
+  const e = p.emhaver[p.diretor.id];
+  const ano = e.ano;
+  const { pend, msg, rodar } = useAcao();
+  const pode = p.podeEditar;
+  const hojeNoAno = p.hoje.startsWith(String(ano)) ? p.hoje : `${ano}-01-01`;
+  const [emp, setEmp] = useState(""), [val, setVal] = useState(""), [data, setData] = useState(hojeNoAno), [obs, setObs] = useState("");
+  const dispEmp = e.porEmpresa.find((x) => x.empresa === emp)?.disponivel ?? 0;
+  const valNum = Number(val.replace(/\s|R\$/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
   return (
-    <div className="pl-graficos">
-      <section className="cartao">
-        <h2>Comparar diretores · {nomeMes(p.mes, true)}</h2>
-        {[["A receber", "aReceber"], ["Retirado", "totalRetiradas"], ["Disponível", "emHaver"]].map(([rot, campo]) => (
-          <div key={campo} className="pl-barras">
-            <span className="pl-barras-rot">{rot}</span>
-            <div>
-              {linhas.map(({ d, cor, c }) => {
-                const v = c ? Number(c[campo as "aReceber"]) : 0;
-                return (
-                  <div key={d.id} className="pl-barra-linha" title={`${d.perfil_nome ?? d.nome}: ${brl(v)}`}>
-                    <div className="pl-barra" style={{ width: `${Math.max(1, (Math.abs(v) / max) * 100)}%`, background: cor, opacity: v < 0 ? 0.45 : 1 }} />
-                    <span>{brl(v)}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-        <Legenda ativos={p.ativos} />
-      </section>
-      <section className="cartao">
-        <h2>Em haver (disponível) mês a mês</h2>
-        <div className="pl-colunas">
-          {meses.map((m) => (
-            <div key={m} className="pl-coluna">
-              <div className="pl-coluna-barras">
-                {p.ativos.map((d, i) => {
-                  const v = p.contas[d.id]?.find((c) => c.comp === m)?.emHaver ?? 0;
-                  return <div key={d.id} title={`${d.perfil_nome ?? d.nome} · ${nomeMes(m, true)}: ${brl(v)}`}
-                    style={{ height: `${Math.max(2, (Math.abs(v) / maxH) * 100)}%`, background: CORES[i % CORES.length], opacity: v < 0 ? 0.45 : 1 }} />;
-                })}
-              </div>
-              <span className="pequeno mudo">{nomeMes(m, true)}</span>
-            </div>
-          ))}
+    <section className="cartao pl-bloco">
+      <div className="pl-bloco-topo">
+        <div>
+          <h2>Em haver de {ano} · {p.nome}</h2>
+          <p className="pequeno mudo">Valor combinado para tirar a mais no ano, por empresa. Cada retirada abate da empresa de onde saiu.</p>
         </div>
-        <Legenda ativos={p.ativos} />
-      </section>
-    </div>
+        <div className="pl-total-grande">
+          <span>Ainda pode tirar</span>
+          <strong className={e.disponivel < 0 ? "negativo" : ""}>{brl(e.disponivel)}</strong>
+        </div>
+      </div>
+
+      <div className="pl-emp-grade">
+        {e.porEmpresa.map((x) => {
+          const pct = x.combinado > 0 ? Math.min(100, Math.max(0, (x.retirado / x.combinado) * 100)) : 0;
+          return (
+            <div key={x.empresa || "sem"} className="pl-emp-card" style={{ borderTopColor: corEmp(p.empresas, x.empresa) }}>
+              <span className="pl-emp-nome">{nomeEmp(p.empresas, x.empresa)}</span>
+              <span className={`pl-emp-disp${x.disponivel < 0 ? " negativo" : ""}`}>{brl(x.disponivel)}</span>
+              <div className="pl-barra-progresso fina"><div style={{ width: `${pct}%`, background: corEmp(p.empresas, x.empresa) }} /></div>
+              <div className="pl-emp-linha"><span>Combinado</span>
+                {x.empresa ? <CampoValor valor={x.combinado} pode={pode} largura={110} salvar={(t) => rodar(() => salvarEmHaver(p.diretor.id, ano, x.empresa, t))} /> : <b>{brl(x.combinado)}</b>}
+              </div>
+              <div className="pl-emp-linha"><span>Retirado</span><b>{brl(x.retirado)}</b></div>
+            </div>
+          );
+        })}
+      </div>
+
+      {pode && (
+        <form className="pl-retirada" onSubmit={(ev) => { ev.preventDefault(); rodar(async () => {
+          const r = await addMovimento(p.diretor.id, "retirada", data, val, obs, emp);
+          if (r.ok) { setVal(""); setObs(""); }
+          return r;
+        }); }}>
+          <strong>Registrar retirada</strong>
+          <select value={emp} onChange={(ev) => setEmp(ev.target.value)}>
+            <option value="">De qual empresa?</option>
+            {p.empresas.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+          </select>
+          <input placeholder="Valor" inputMode="decimal" value={val} onChange={(ev) => setVal(ev.target.value)} style={{ width: 120 }} />
+          <input type="date" value={data} min={`${ano}-01-01`} max={`${ano}-12-31`} onChange={(ev) => setData(ev.target.value)} style={{ width: 160 }} />
+          <input placeholder="Observação (Pix, transferência…)" value={obs} onChange={(ev) => setObs(ev.target.value)} />
+          <button className="botao" disabled={pend}>Registrar</button>
+          <Aviso msg={msg} />
+          {emp && valNum > dispEmp && <span className="pl-aviso erro" style={{ flexBasis: "100%" }}>Passa do que ainda pode tirar da {nomeEmp(p.empresas, emp)} ({brl(dispEmp)}). Dá para registrar mesmo assim.</span>}
+        </form>
+      )}
+      {!pode && <Aviso msg={msg} />}
+
+      <details className="pl-recolhe" open={e.retiradas.length > 0 && e.retiradas.length <= 6}>
+        <summary>Retiradas de {ano} <span className="contador">{e.retiradas.length}</span>{e.retirado > 0 && <span className="mudo"> · {brl(e.retirado)}</span>}</summary>
+        {e.retiradas.length === 0 ? <p className="pequeno mudo">Nenhuma retirada no ano.</p> : (
+          <ul className="pl-lista">
+            {e.retiradas.map((m) => (
+              <li key={m.id}>
+                <span>{dBR(m.data)} · <b>{nomeEmp(p.empresas, m.empresa_id ?? "")}</b>{m.descricao && <span className="pequeno mudo"> · {m.descricao}</span>}</span>
+                <b className="neg">− {brl(m.valor)}</b>
+                {pode && <button className="pl-x" title="Apagar" disabled={pend} onClick={() => rodar(() => apagarMovimento(m.id))}>×</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
+    </section>
   );
 }
-const Legenda = ({ ativos }: { ativos: Diretor[] }) => (
-  <div className="pl-legenda">{ativos.map((d, i) => <span key={d.id}><i style={{ background: CORES[i % CORES.length] }} />{d.perfil_nome ?? d.nome}</span>)}</div>
-);
 
-/* ----------------------------------------------------------- ficha do mês */
-function Ficha(p: Props & { diretor: Diretor }) {
+/* ----------------------------------------------------------- pró-labore do mês */
+function MesBloco(p: Props & { diretor: Diretor; nome: string }) {
   const c = p.contas[p.diretor.id]?.find((x) => x.comp === p.mes);
   const { pend, msg, rodar } = useAcao();
   const [bDesc, setBDesc] = useState(""), [bVal, setBVal] = useState("");
   const [fDesc, setFDesc] = useState(""), [fVal, setFVal] = useState(""), [fAte, setFAte] = useState("");
-  const hojeLocal = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
-  const [mTipo, setMTipo] = useState<"retirada" | "credito">("retirada"), [mVal, setMVal] = useState(""), [mDesc, setMDesc] = useState("");
-  const [mData, setMData] = useState(hojeLocal.slice(0, 7) === p.mes ? hojeLocal : `${p.mes}-01`);
   if (!c) return null;
   const pode = p.podeEditar && !c.fechado;
-  const nome = p.diretor.perfil_nome ?? p.diretor.nome;
-  const comSugestao = c.pendentes.filter((l) => l.sugestao !== null);
-  const anterior = p.contas[p.diretor.id]?.find((x) => x.comp === somaComp(p.mes, -1));
+  const lk = (m: string) => `/prolabore?mes=${m}&diretor=${p.diretor.id}`;
 
   return (
-    <section className="cartao pl-ficha">
-      <div className="pl-ficha-topo">
+    <section className="cartao pl-bloco">
+      <div className="pl-bloco-topo">
         <div>
-          <h2 style={{ margin: 0 }}>{nome} · {nomeMes(p.mes)}</h2>
-          <p className="pequeno mudo" style={{ margin: "2px 0 0" }}>
+          <div className="pl-mesnav">
+            {p.mes > INICIO ? <Link href={lk(somaComp(p.mes, -1))} aria-label="Mês anterior">‹</Link> : <span className="mudo">‹</span>}
+            <h2 style={{ margin: 0 }}>Pró-labore de {nomeMes(p.mes)}</h2>
+            <Link href={lk(somaComp(p.mes, 1))} aria-label="Próximo mês">›</Link>
+          </div>
+          <p className="pequeno mudo">
             {c.fechado ? `Mês fechado${c.fechadoEm ? ` em ${new Date(c.fechadoEm).toLocaleDateString("pt-BR")}` : ""}.` : "Mês aberto."}
             {p.diretor.centro_id ? "" : " Sem centro de custo ligado: os títulos do Flow não aparecem (aba Diretores)."}
+            {p.mes !== p.atual && <> <Link href={lk(p.atual)}>Ir para o mês atual</Link></>}
           </p>
         </div>
         <div className="pl-acoes">
           <Aviso msg={msg} />
-          <a className="botao secundario" href={`/prolabore/recibo?diretor=${p.diretor.id}&mes=${p.mes}`} target="_blank" rel="noopener">Recibo em PDF</a>
+          <a className="botao secundario" href={`/prolabore/recibo?diretor=${p.diretor.id}&mes=${p.mes}`} target="_blank" rel="noopener">Recibo</a>
           {p.podeEditar && (c.fechado
             ? <button className="botao secundario" disabled={pend} onClick={() => rodar(() => fecharMes(p.diretor.id, p.mes, false))}>Reabrir mês</button>
             : <button className="botao" disabled={pend || c.pendentes.length > 0} title={c.pendentes.length ? "Marque todos os títulos antes de fechar" : ""}
@@ -180,62 +228,19 @@ function Ficha(p: Props & { diretor: Diretor }) {
 
       <div className="pl-grade">
         <div>
-          {/* Em haver: créditos e retiradas */}
-          <div className="pl-saldo">
-            <div className="pl-saldo-topo">
-              <div><span className="pl-rotulo">Disponível para retirar</span><div className={`pl-grande${c.emHaver < 0 ? " negativo" : ""}`}>{brl(c.emHaver)}</div></div>
-              <p className="pequeno mudo" style={{ margin: 0, maxWidth: 360 }}>O que sobra de cada mês e os créditos avulsos somam aqui; cada retirada lançada abate na hora.</p>
-            </div>
-            {pode && (
-              <form className="pl-form" onSubmit={(ev) => { ev.preventDefault(); rodar(async () => {
-                const r = await addMovimento(p.diretor.id, mTipo, mData, mVal, mDesc);
-                if (r.ok) { setMVal(""); setMDesc(""); }
-                return r;
-              }); }}>
-                <div className="pl-toggle">
-                  <button type="button" className={mTipo === "retirada" ? "on desc" : ""} onClick={() => setMTipo("retirada")}>Retirada</button>
-                  <button type="button" className={mTipo === "credito" ? "on nao" : ""} onClick={() => setMTipo("credito")}>Crédito</button>
-                </div>
-                <input placeholder="Valor" inputMode="decimal" value={mVal} onChange={(e) => setMVal(e.target.value)} style={{ width: 120 }} />
-                <input type="date" value={mData} min={`${p.mes}-01`} max={`${p.mes}-31`} onChange={(e) => setMData(e.target.value)} style={{ width: 160 }} />
-                <input placeholder={mTipo === "retirada" ? "Observação (Pix, transferência…)" : "Motivo (valor combinado, lucro…)"} value={mDesc} onChange={(e) => setMDesc(e.target.value)} />
-                <button className="botao" disabled={pend}>{mTipo === "retirada" ? "Registrar retirada" : "Lançar crédito"}</button>
-              </form>
-            )}
-            {pode && mTipo === "retirada" && (() => { const v = Number(mVal.replace(/\./g, "").replace(",", ".")); return v > c.emHaver ? <p className="pequeno" style={{ color: "#b4471f", margin: "4px 0 0" }}>Essa retirada passa do disponível ({brl(c.emHaver)}). Dá para lançar mesmo assim.</p> : null; })()}
-            {(c.creditos.length + c.retiradas.length) > 0 && (
-              <ul className="pl-lista" style={{ marginTop: 8 }}>
-                {[...c.creditos, ...c.retiradas].sort((a, b) => a.data.localeCompare(b.data) || a.id - b.id).map((m) => (
-                  <li key={m.id}>
-                    <span>{dBR(m.data)} · {m.tipo === "credito" ? "Crédito" : "Retirada"}{m.descricao && <span className="pequeno mudo"> · {m.descricao}</span>}</span>
-                    <b className={m.tipo === "credito" ? "pos" : "neg"}>{m.tipo === "credito" ? "+" : "−"} {brl(m.valor)}</b>
-                    {pode && <button className="pl-x" title="Apagar" disabled={pend} onClick={() => rodar(() => apagarMovimento(m.id))}>×</button>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {/* Pró-labore por empresa */}
-          <h3>Pró-labore por empresa</h3>
+          <h3>Valor de cada empresa</h3>
           <div className="pl-empresas">
             {p.empresas.map((e) => {
               const v = c.porEmpresa.find((x) => x.empresa === e.id)?.valor ?? 0;
               return (
                 <label key={e.id} className="pl-empresa" style={{ borderLeftColor: e.cor ?? "#999" }}>
                   <span>{e.nome}</span>
-                  {pode ? (
-                    <input key={`${e.id}-${v}`} inputMode="decimal" defaultValue={v ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : ""} placeholder="0,00"
-                      onBlur={(ev) => { const t = ev.currentTarget.value; if (t !== (v ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "")) rodar(() => salvarValor(p.diretor.id, e.id, t || "0")); }}
-                      onKeyDown={(ev) => { if (ev.key === "Enter") ev.currentTarget.blur(); }} />
-                  ) : <b>{brl(v)}</b>}
+                  <CampoValor valor={v} pode={pode} salvar={(t) => rodar(() => salvarValor(p.diretor.id, e.id, t))} />
                 </label>
               );
             })}
           </div>
-          {pode && <p className="pequeno mudo">O valor vale para os meses abertos; ao fechar o mês, ele fica guardado.</p>}
 
-          {/* Bônus */}
           <h3>Bônus</h3>
           {c.bonus.length === 0 && <p className="pequeno mudo">Nenhum bônus no mês.</p>}
           <ul className="pl-lista">
@@ -250,7 +255,6 @@ function Ficha(p: Props & { diretor: Diretor }) {
             </form>
           )}
 
-          {/* Descontos fixos */}
           <h3>Descontos fixos</h3>
           {c.fixos.length === 0 && <p className="pequeno mudo">Nenhum desconto fixo neste mês.</p>}
           <ul className="pl-lista">
@@ -270,7 +274,6 @@ function Ficha(p: Props & { diretor: Diretor }) {
           )}
         </div>
 
-        {/* Resumo da conta */}
         <aside className="pl-resumo">
           <h3 style={{ marginTop: 0 }}>Conta do mês</h3>
           <div className="pl-r"><span>Pró-labore</span><b>{brl(c.prolabore)}</b></div>
@@ -278,21 +281,15 @@ function Ficha(p: Props & { diretor: Diretor }) {
           <div className="pl-r"><span>− Gastos descontados</span><b className="neg">{brl(c.totalGastos)}</b></div>
           <div className="pl-r"><span>− Descontos fixos</span><b className="neg">{brl(c.totalFixos)}</b></div>
           <div className="pl-r"><span>− INSS / IRPF (Flow)</span><b className="neg">{brl(c.totalImpostos)}</b></div>
-          <div className="pl-r total"><span>= A receber no mês</span><b>{brl(c.aReceber)}</b></div>
-          <div className="pl-r"><span>+ Créditos avulsos</span><b className="pos">{brl(c.totalCreditos)}</b></div>
-          <div className="pl-r"><span>− Retiradas</span><b className="neg">{brl(c.totalRetiradas)}</b></div>
-          <div className="pl-r"><span>Saldo do mês</span><b>{brl(c.saldoMes)}</b></div>
-          {anterior && <div className="pl-r mudo"><span>Em haver até {nomeMes(anterior.comp, true)}</span><b>{brl(anterior.emHaver)}</b></div>}
-          <div className="pl-r destaque"><span>Disponível para retirar</span><b>{brl(c.emHaver)}</b></div>
-          {c.totalPago > 0 && <div className="pl-r mudo pequeno"><span>Pago pelo Flow (Pró-labore), só informação</span><span>{brl(c.totalPago)}</span></div>}
+          <div className="pl-r destaque"><span>A receber</span><b>{brl(c.aReceber)}</b></div>
+          <div className="pl-r"><span>− Já pago (Flow)</span><b>{brl(c.totalPago)}</b></div>
+          <div className={`pl-r total${c.faltaPagar < -0.004 ? " neg" : ""}`}><span>{c.faltaPagar < -0.004 ? "Pago a mais" : "Falta pagar"}</span><b>{brl(Math.abs(c.faltaPagar))}</b></div>
         </aside>
       </div>
 
-      {/* Títulos do Flow */}
-      <TitulosFlow c={c} pode={pode} pend={pend} rodar={rodar} nome={nome} />
-
+      <TitulosFlow c={c} pode={pode} pend={pend} rodar={rodar} nome={p.nome} />
       <Recolhe titulo="INSS e IRPF (Flow)" n={c.impostos.length} total={c.totalImpostos}><TabelaLanc linhas={c.impostos} /></Recolhe>
-      <Recolhe titulo="Pagos pelo Flow na natureza Pró-labore (só informação, não abate)" n={c.pagos.length} total={c.totalPago}><TabelaLanc linhas={c.pagos} /></Recolhe>
+      <Recolhe titulo="Pagos pelo Flow (natureza Pró-labore)" n={c.pagos.length} total={c.totalPago}><TabelaLanc linhas={c.pagos} /></Recolhe>
       <Recolhe titulo="Fora da conta (Distribuição entre os sócios)" n={c.fora.length}><TabelaLanc linhas={c.fora} /></Recolhe>
     </section>
   );
@@ -404,58 +401,77 @@ function Ano(p: Props) {
   const ativos = p.diretores.filter((d) => d.ativo);
   const linhasDe = (id: string) => (p.contas[id] ?? []).filter((c) => c.comp.startsWith(ano) && c.comp <= p.atual);
   const sum = (l: ContaMes[], f: (c: ContaMes) => number) => l.reduce((s, c) => s + f(c), 0);
+  const max = Math.max(1, ...ativos.map((d) => p.emhaver[d.id]?.combinado ?? 0));
   const exportar = () => {
-    const cab = ["Diretor", "Mês", ...p.empresas.map((e) => e.nome), "Pró-labore", "Bônus", "Gastos descontados", "Descontos fixos", "INSS/IRPF", "A receber", "Créditos", "Retiradas", "Saldo do mês", "Em haver (disponível)", "Pago pelo Flow (informação)"];
     const n = (v: number) => v.toFixed(2).replace(".", ",");
-    const rows = ativos.flatMap((d) => linhasDe(d.id).map((c) => [d.perfil_nome ?? d.nome, c.comp, ...c.porEmpresa.map((x) => n(x.valor)), n(c.prolabore), n(c.totalBonus), n(c.totalGastos), n(c.totalFixos), n(c.totalImpostos), n(c.aReceber), n(c.totalCreditos), n(c.totalRetiradas), n(c.saldoMes), n(c.emHaver), n(c.totalPago)]));
-    const csv = "﻿" + [cab, ...rows].map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+    const cab = ["Diretor", "Mês", ...p.empresas.map((e) => e.nome), "Pró-labore", "Bônus", "Gastos descontados", "Descontos fixos", "INSS/IRPF", "A receber", "Pago (Flow)", "Falta pagar"];
+    const rows = ativos.flatMap((d) => linhasDe(d.id).map((c) => [d.perfil_nome ?? d.nome, c.comp, ...c.porEmpresa.map((x) => n(x.valor)), n(c.prolabore), n(c.totalBonus), n(c.totalGastos), n(c.totalFixos), n(c.totalImpostos), n(c.aReceber), n(c.totalPago), n(c.faltaPagar)]));
+    const cab2 = ["Diretor", "Empresa", "Em haver combinado", "Retirado", "Ainda pode tirar"];
+    const rows2 = ativos.flatMap((d) => (p.emhaver[d.id]?.porEmpresa ?? []).map((x) => [d.perfil_nome ?? d.nome, nomeEmp(p.empresas, x.empresa), n(x.combinado), n(x.retirado), n(x.disponivel)]));
+    const linha = (r: string[]) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(";");
+    const csv = "﻿" + [cab, ...rows].map(linha).join("\r\n") + "\r\n\r\n" + [cab2, ...rows2].map(linha).join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = `prolabore-${ano}.csv`; a.click();
   };
   return (
     <>
-      <div className="pl-mesnav">
+      <div className="pl-mesnav" style={{ marginBottom: 16 }}>
         {Number(ano) > Number(INICIO.slice(0, 4)) ? <Link href={`/prolabore?aba=ano&mes=${Number(ano) - 1}-12`}>‹</Link> : <span className="mudo">‹</span>}
-        <strong>{ano}</strong>
+        <h2 style={{ margin: 0 }}>{ano}</h2>
         <Link href={`/prolabore?aba=ano&mes=${Number(ano) + 1}-01`}>›</Link>
         <button className="botao secundario" style={{ marginLeft: "auto" }} onClick={exportar}>Exportar planilha</button>
       </div>
-      <div className="pl-cards">
+
+      <section className="cartao pl-bloco">
+        <h2>Em haver de {ano}: comparar diretores</h2>
         {ativos.map((d, i) => {
-          const l = linhasDe(d.id);
+          const e = p.emhaver[d.id];
+          if (!e) return null;
           return (
-            <div key={d.id} className="pl-card" style={{ borderTopColor: CORES[i % CORES.length] }}>
-              <div className="pl-card-topo"><Avatar nome={d.perfil_nome ?? d.nome} foto={d.foto} tamanho={36} /><strong>{d.perfil_nome ?? d.nome}</strong></div>
-              <span className="pl-rotulo">Disponível no fim do período</span>
-              <span className="pl-grande">{brl(l.at(-1)?.emHaver ?? 0)}</span>
-              <div className="pl-linha"><span>Pró-labore</span><b>{brl(sum(l, (c) => c.prolabore))}</b></div>
-              <div className="pl-linha"><span>Bônus</span><b>{brl(sum(l, (c) => c.totalBonus))}</b></div>
-              <div className="pl-linha"><span>Descontos e impostos</span><b>{brl(sum(l, (c) => c.totalGastos + c.totalFixos + c.totalImpostos))}</b></div>
-              <div className="pl-linha"><span>Créditos avulsos</span><b>{brl(sum(l, (c) => c.totalCreditos))}</b></div>
-              <div className="pl-linha"><span>Retiradas</span><b>{brl(sum(l, (c) => c.totalRetiradas))}</b></div>
-              {p.empresas.map((e) => <div key={e.id} className="pl-linha pequeno mudo"><span>{e.nome}</span><span>{brl(sum(l, (c) => c.porEmpresa.find((x) => x.empresa === e.id)?.valor ?? 0))}</span></div>)}
+            <div key={d.id} className="pl-comp">
+              <span className="pl-comp-nome">{d.perfil_nome ?? d.nome}</span>
+              <div className="pl-comp-barra" title={`Combinado ${brl(e.combinado)} · retirado ${brl(e.retirado)}`}>
+                <div className="pl-comp-total" style={{ width: `${(e.combinado / max) * 100}%`, borderColor: CORES[i % CORES.length] }}>
+                  <div style={{ width: `${e.combinado > 0 ? Math.min(100, (e.retirado / e.combinado) * 100) : 0}%`, background: CORES[i % CORES.length] }} />
+                </div>
+              </div>
+              <span className="pl-comp-val"><b>{brl0(e.disponivel)}</b> para tirar<br /><span className="pequeno mudo">{brl0(e.retirado)} de {brl0(e.combinado)}</span></span>
             </div>
           );
         })}
-      </div>
+        <div className="pl-legenda"><span><i style={{ background: "#124735" }} />Retirado</span><span><i style={{ background: "#fff", border: "2px solid #124735" }} />Combinado</span></div>
+      </section>
+
       {ativos.map((d) => {
         const l = linhasDe(d.id);
-        if (!l.length) return null;
+        const e = p.emhaver[d.id];
         return (
-          <section key={d.id} className="cartao" style={{ marginTop: 16 }}>
-            <h2 style={{ marginTop: 0 }}>{d.perfil_nome ?? d.nome}</h2>
+          <section key={d.id} className="cartao pl-bloco">
+            <h2>{d.perfil_nome ?? d.nome}</h2>
             <div className="tabela-caixa"><table className="pl-tabela">
-              <thead><tr><th>Mês</th><th className="num">Pró-labore</th><th className="num">Bônus</th><th className="num">Descontos</th><th className="num">INSS/IRPF</th><th className="num">A receber</th><th className="num">Créditos</th><th className="num">Retiradas</th><th className="num">Disponível</th><th></th></tr></thead>
+              <thead><tr><th>Empresa</th><th className="num">Em haver combinado</th><th className="num">Retirado</th><th className="num">Ainda pode tirar</th><th className="num">Pró-labore no ano</th></tr></thead>
               <tbody>
-                {l.map((c) => (
-                  <tr key={c.comp}>
-                    <td><Link href={`/prolabore?mes=${c.comp}&diretor=${d.id}`}>{nomeMes(c.comp)}</Link></td>
-                    <td className="num">{brl(c.prolabore)}</td><td className="num">{brl(c.totalBonus)}</td><td className="num">{brl(c.totalGastos + c.totalFixos)}</td>
-                    <td className="num">{brl(c.totalImpostos)}</td><td className="num"><b>{brl(c.aReceber)}</b></td><td className="num">{brl(c.totalCreditos)}</td><td className="num">{brl(c.totalRetiradas)}</td>
-                    <td className="num"><b>{brl(c.emHaver)}</b></td><td className="pequeno">{c.fechado ? "fechado" : c.pendentes.length ? `${c.pendentes.length} p/ marcar` : ""}</td>
-                  </tr>
+                {(e?.porEmpresa ?? []).map((x) => (
+                  <tr key={x.empresa || "sem"}><td>{nomeEmp(p.empresas, x.empresa)}</td><td className="num">{brl(x.combinado)}</td><td className="num">{brl(x.retirado)}</td>
+                    <td className="num"><b>{brl(x.disponivel)}</b></td><td className="num">{brl(sum(l, (c) => c.porEmpresa.find((y) => y.empresa === x.empresa)?.valor ?? 0))}</td></tr>
                 ))}
+                {e && <tr className="pl-tot"><td>Total</td><td className="num">{brl(e.combinado)}</td><td className="num">{brl(e.retirado)}</td><td className="num"><b>{brl(e.disponivel)}</b></td><td className="num">{brl(sum(l, (c) => c.prolabore))}</td></tr>}
               </tbody>
             </table></div>
+            {l.length > 0 && (
+              <div className="tabela-caixa" style={{ marginTop: 12 }}><table className="pl-tabela">
+                <thead><tr><th>Mês</th><th className="num">Pró-labore</th><th className="num">Bônus</th><th className="num">Descontos</th><th className="num">INSS/IRPF</th><th className="num">A receber</th><th className="num">Pago (Flow)</th><th className="num">Falta pagar</th><th></th></tr></thead>
+                <tbody>
+                  {l.map((c) => (
+                    <tr key={c.comp}>
+                      <td><Link href={`/prolabore?mes=${c.comp}&diretor=${d.id}`}>{nomeMes(c.comp)}</Link></td>
+                      <td className="num">{brl(c.prolabore)}</td><td className="num">{brl(c.totalBonus)}</td><td className="num">{brl(c.totalGastos + c.totalFixos)}</td>
+                      <td className="num">{brl(c.totalImpostos)}</td><td className="num"><b>{brl(c.aReceber)}</b></td><td className="num">{brl(c.totalPago)}</td>
+                      <td className="num">{brl(c.faltaPagar)}</td><td className="pequeno">{c.fechado ? "fechado" : c.pendentes.length ? `${c.pendentes.length} p/ marcar` : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+            )}
           </section>
         );
       })}

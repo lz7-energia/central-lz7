@@ -11,7 +11,8 @@ export type Diretor = { id: string; nome: string; perfil_id: string | null; cent
   foto: string | null; perfil_nome: string | null };
 export type Bonus = { id: number; diretor_id: string; comp: string; descricao: string; valor: number };
 export type DescFixo = { id: number; diretor_id: string; descricao: string; valor: number; desde: string; ate: string | null };
-export type Movimento = { id: number; diretor_id: string; tipo: "credito" | "retirada"; data: string; valor: number; descricao: string | null };
+export type Movimento = { id: number; diretor_id: string; tipo: "credito" | "retirada"; data: string; valor: number; descricao: string | null; empresa_id: string | null };
+export type EmHaverValor = { diretor_id: string; ano: number; empresa_id: string; valor: number };
 export type Mes = { diretor_id: string; comp: string; valores: Record<string, number> | null; fechado: boolean; fechado_em: string | null; fechado_por: string | null };
 
 export type ContaMes = {
@@ -21,9 +22,8 @@ export type ContaMes = {
   gastosDescontados: Lanc[]; totalGastos: number;
   fixos: DescFixo[]; totalFixos: number;
   impostos: Lanc[]; totalImpostos: number;
-  aReceber: number; pagos: Lanc[]; totalPago: number;   // pagos = natureza Pró-labore no Flow (só informação)
-  creditos: Movimento[]; totalCreditos: number; retiradas: Movimento[]; totalRetiradas: number;
-  saldoMes: number; emHaver: number;                     // emHaver = disponível para retirar (acumulado)
+  aReceber: number; pagos: Lanc[]; totalPago: number;   // pagos = natureza Pró-labore no Flow
+  faltaPagar: number;                                    // a receber no mês − pago pelo Flow
   pendentes: Lanc[]; naoDescontados: Lanc[]; fora: Lanc[];
 };
 
@@ -40,14 +40,13 @@ export type DadosPL = {
   diretores: Diretor[]; pessoasDiretoria: { id: string; nome: string }[];
   empresas: { id: string; nome: string; cor: string | null }[];
   valores: { diretor_id: string; empresa_id: string; valor: number }[];
-  meses: Mes[]; bonus: Bonus[]; fixos: DescFixo[]; lanc: Lanc[]; movimentos: Movimento[];
+  meses: Mes[]; bonus: Bonus[]; fixos: DescFixo[]; lanc: Lanc[]; movimentos: Movimento[]; emhaver: EmHaverValor[];
 };
 
 /** Conta de um diretor em cada mês, de INICIO até `ate`, com o em haver acumulado. */
 export function contaDoDiretor(d: DadosPL, diretorId: string, ate: string): ContaMes[] {
   const empresas = d.empresas;
   const atuais = Object.fromEntries(d.valores.filter((v) => v.diretor_id === diretorId).map((v) => [v.empresa_id, Number(v.valor)]));
-  let acumulado = 0;
   return compsAte(ate).map((comp) => {
     const mes = d.meses.find((m) => m.diretor_id === diretorId && m.comp === comp);
     const vals = mes?.fechado && mes.valores ? mes.valores : atuais;
@@ -62,16 +61,11 @@ export function contaDoDiretor(d: DadosPL, diretorId: string, ate: string): Cont
     const pagos = doMes.filter((l) => l.grupo === "pago");
     const totalBonus = soma(bonus, (b) => b.valor), totalGastos = soma(gastosDescontados, (l) => l.valor);
     const totalFixos = soma(fixos, (f) => f.valor), totalImpostos = soma(impostos, (l) => l.valor), totalPago = soma(pagos, (l) => l.valor);
-    const movs = d.movimentos.filter((m) => m.diretor_id === diretorId && m.data.slice(0, 7) === comp);
-    const creditos = movs.filter((m) => m.tipo === "credito"), retiradas = movs.filter((m) => m.tipo === "retirada");
-    const totalCreditos = soma(creditos, (m) => m.valor), totalRetiradas = soma(retiradas, (m) => m.valor);
     const aReceber = r2(prolabore + totalBonus - totalGastos - totalFixos - totalImpostos);
-    const saldoMes = r2(aReceber + totalCreditos - totalRetiradas);
-    acumulado = r2(acumulado + saldoMes);
     return {
       comp, fechado: !!mes?.fechado, fechadoEm: mes?.fechado_em ?? null, porEmpresa, prolabore,
       bonus, totalBonus, gastosDescontados, totalGastos, fixos, totalFixos, impostos, totalImpostos,
-      aReceber, pagos, totalPago, creditos, totalCreditos, retiradas, totalRetiradas, saldoMes, emHaver: acumulado,
+      aReceber, pagos, totalPago, faltaPagar: r2(aReceber - totalPago),
       pendentes: gastos.filter((l) => l.marcado === null), naoDescontados: gastos.filter((l) => l.marcado === false),
       fora: doMes.filter((l) => l.grupo === "fora"),
     };
@@ -83,3 +77,26 @@ export const nomeMes = (comp: string, curto = false) => {
   const [a, m] = comp.split("-").map(Number);
   return curto ? `${M[m - 1].slice(0, 3)}/${String(a).slice(2)}` : `${M[m - 1]} de ${a}`;
 };
+
+export type EmHaver = {
+  ano: number;
+  porEmpresa: { empresa: string; combinado: number; retirado: number; disponivel: number }[];
+  combinado: number; retirado: number; disponivel: number;
+  retiradas: Movimento[];
+};
+/** Em haver do ano: valor combinado por empresa (+ créditos avulsos) − retiradas do ano. */
+export function emHaverDoDiretor(d: DadosPL, diretorId: string, ano: number): EmHaver {
+  const doAno = d.movimentos.filter((m) => m.diretor_id === diretorId && m.data.startsWith(String(ano)));
+  const ids = [...d.empresas.map((e) => e.id), ...(doAno.some((m) => !m.empresa_id) ? [""] : [])];
+  const porEmpresa = ids.map((empresa) => {
+    const comb = Number(d.emhaver.find((v) => v.diretor_id === diretorId && v.ano === ano && v.empresa_id === empresa)?.valor || 0)
+      + soma(doAno.filter((m) => m.tipo === "credito" && (m.empresa_id ?? "") === empresa), (m) => m.valor);
+    const ret = soma(doAno.filter((m) => m.tipo === "retirada" && (m.empresa_id ?? "") === empresa), (m) => m.valor);
+    return { empresa, combinado: r2(comb), retirado: ret, disponivel: r2(comb - ret) };
+  });
+  return {
+    ano, porEmpresa,
+    combinado: soma(porEmpresa, (x) => x.combinado), retirado: soma(porEmpresa, (x) => x.retirado), disponivel: soma(porEmpresa, (x) => x.disponivel),
+    retiradas: doAno.filter((m) => m.tipo === "retirada").sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id),
+  };
+}

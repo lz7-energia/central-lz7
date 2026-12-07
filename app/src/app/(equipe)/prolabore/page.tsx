@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { perfilAtual, supabaseUsuario } from "@/lib/supabase/server";
 import { hojeSP } from "@/lib/formato";
-import { carregarProlabore, contaDoDiretor, INICIO } from "@/lib/prolabore";
+import { carregarProlabore, contaDoDiretor, emHaverDoDiretor, INICIO } from "@/lib/prolabore";
 import { TelaProlabore } from "./Tela";
 
 export const metadata: Metadata = { title: "Pró-labore da diretoria" };
@@ -18,12 +18,14 @@ export default async function Prolabore({ searchParams }: { searchParams: Promis
   const { data: centros } = await sb.from("dfc_centros").select("id, descricao").order("descricao");
   const ativos = dados.diretores.filter((d) => d.ativo);
   const contas = Object.fromEntries(dados.diretores.map((d) => [d.id, contaDoDiretor(dados, d.id, ate)]));
+  const ano = Number(mes.slice(0, 4));
+  const emhaver = Object.fromEntries(dados.diretores.map((d) => [d.id, emHaverDoDiretor(dados, d.id, ano)]));
   const aba = q.aba === "ano" || q.aba === "config" ? q.aba : "mes";
   return (
     <TelaProlabore
       aba={aba} mes={mes} atual={atual}
       diretorSel={q.diretor && ativos.some((d) => d.id === q.diretor) ? q.diretor : ativos[0]?.id ?? null}
-      diretores={dados.diretores} empresas={dados.empresas} contas={contas}
+      diretores={dados.diretores} empresas={dados.empresas} contas={contas} emhaver={emhaver} hoje={hojeSP()}
       pessoas={dados.pessoasDiretoria} centros={(centros ?? []) as { id: number; descricao: string }[]}
       podeEditar={perfil?.papel === "diretoria" || perfil?.papel === "admin"}
     />
