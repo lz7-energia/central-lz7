@@ -1470,3 +1470,27 @@ reset role;
 delete from public.pl_diretores where nome = 'Diretor Teste';
 delete from public.dfc_titulos where flow_id like 'PL%'; delete from public.dfc_naturezas where id between 801 and 804; delete from public.dfc_centros where id in (901, 902);
 do $$ begin raise notice 'OK pró-labore da diretoria'; end $$;
+
+-- 48) Pró-labore: créditos avulsos e retiradas lançados na tela (travam em mês fechado)
+insert into public.pl_diretores (nome, ordem) values ('Diretor Saldo', 9);
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ declare d uuid; begin
+  select id into d from public.pl_diretores where nome = 'Diretor Saldo';
+  begin insert into public.pl_movimentos (diretor_id, tipo, data, valor) values (d, 'retirada', '2031-03-02', 10); raise exception 'equipe lançou retirada';
+  exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+do $$ declare d uuid; begin
+  select id into d from public.pl_diretores where nome = 'Diretor Saldo';
+  insert into public.pl_movimentos (diretor_id, tipo, data, valor, descricao) values (d, 'credito', '2031-03-01', 15000, 'Combinado'), (d, 'retirada', '2031-03-10', 4000, 'Pix');
+  begin insert into public.pl_movimentos (diretor_id, tipo, data, valor) values (d, 'retirada', '2026-11-30', 1); raise exception 'aceitou antes do início';
+  exception when invalid_parameter_value then null; end;
+  perform public.pl_fechar_mes(d, '2031-03', true);
+  begin insert into public.pl_movimentos (diretor_id, tipo, data, valor) values (d, 'retirada', '2031-03-20', 1); raise exception 'lançou em mês fechado';
+  exception when object_not_in_prerequisite_state then null; end;
+  if (select sum(case when tipo = 'credito' then valor else -valor end) from public.pl_movimentos where diretor_id = d) <> 11000 then raise exception 'saldo'; end if;
+end $$;
+reset role;
+delete from public.pl_diretores where nome = 'Diretor Saldo';
+do $$ begin raise notice 'OK pró-labore créditos e retiradas'; end $$;

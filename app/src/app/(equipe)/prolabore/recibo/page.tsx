@@ -44,8 +44,9 @@ export default async function Recibo({ searchParams }: { searchParams: Promise<{
       <h2>Resumo</h2>
       <table className="pl-rec"><tbody>
         <tr><td>A receber no mês</td><td className="num"><b>{brl(c.aReceber)}</b></td></tr>
-        <tr><td>Já pago no mês</td><td className="num">{brl(c.totalPago)}</td></tr>
-        <tr className="tot"><td>Em haver (acumulado desde {nomeMes(INICIO, true)})</td><td className="num">{brl(c.emHaver)}</td></tr>
+        {c.creditos.map((m) => <tr key={`c${m.id}`}><td>Crédito em {dBR(m.data)}{m.descricao ? ` · ${m.descricao}` : ""}</td><td className="num">+ {brl(m.valor)}</td></tr>)}
+        {c.retiradas.map((m) => <tr key={`r${m.id}`}><td>Retirada em {dBR(m.data)}{m.descricao ? ` · ${m.descricao}` : ""}</td><td className="num">− {brl(m.valor)}</td></tr>)}
+        <tr className="tot"><td>Em haver disponível (acumulado desde {nomeMes(INICIO, true)})</td><td className="num">{brl(c.emHaver)}</td></tr>
       </tbody></table>
       <div className="pl-assinatura"><div /><span>{nome}</span></div>
       <p className="pequeno mudo" style={{ marginTop: 24 }}>Emitido pela Central LZ7 em {dBR(hojeSP())}.</p>

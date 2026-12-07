@@ -2,13 +2,13 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { todasAsLinhas } from "@/lib/paginar";
-import type { Bonus, DadosPL, DescFixo, Diretor, Lanc, Mes } from "@/lib/prolabore-comum";
+import type { Bonus, DadosPL, DescFixo, Diretor, Lanc, Mes, Movimento } from "@/lib/prolabore-comum";
 export * from "@/lib/prolabore-comum";
 
 const fotoUrl = (c: string | null | undefined) => (c ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/fotos-perfil/${c}` : null);
 
 export async function carregarProlabore(sb: SupabaseClient, ate: string): Promise<DadosPL> {
-  const [dir, perfis, empresas, valores, meses, bonus, fixos, lanc] = await Promise.all([
+  const [dir, perfis, empresas, valores, meses, bonus, fixos, lanc, movs] = await Promise.all([
     sb.from("pl_diretores").select("*").order("ordem"),
     sb.from("perfis").select("id, nome, foto_caminho, papel, ativo"),
     sb.from("arq_empresas").select("id, nome, cor").order("nome"),
@@ -18,6 +18,7 @@ export async function carregarProlabore(sb: SupabaseClient, ate: string): Promis
     sb.from("pl_descontos_fixos").select("*").order("criado_em"),
     todasAsLinhas<Lanc>((de, a) => sb.from("pl_lancamentos").select("chave, diretor_id, comp, data_baixa, valor, pessoa, descricao, natureza_id, natureza, numero, grupo, marcado, sugestao")
       .lte("comp", ate).order("data_baixa").order("chave").range(de, a)),
+    sb.from("pl_movimentos").select("id, diretor_id, tipo, data, valor, descricao").order("data").order("id"),
   ]);
   const pf = new Map(((perfis.data ?? []) as { id: string; nome: string; foto_caminho: string | null; papel: string; ativo: boolean }[]).map((p) => [p.id, p]));
   const diretores: Diretor[] = ((dir.data ?? []) as Omit<Diretor, "foto" | "perfil_nome">[]).map((d) => ({
@@ -30,6 +31,7 @@ export async function carregarProlabore(sb: SupabaseClient, ate: string): Promis
     valores: (valores.data ?? []) as { diretor_id: string; empresa_id: string; valor: number }[],
     meses: (meses.data ?? []) as Mes[], bonus: (bonus.data ?? []) as Bonus[], fixos: (fixos.data ?? []) as DescFixo[],
     lanc: lanc.data,
+    movimentos: ((movs.data ?? []) as Movimento[]).map((m) => ({ ...m, valor: Number(m.valor) })),
   };
 }
 
