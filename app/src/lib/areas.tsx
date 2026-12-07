@@ -29,6 +29,7 @@ export const AREAS: Area[] = [
       { nome: "Financiamento e confirmação", icone: "financiamento", descricao: "Cards parados em Financiamento e Confirmação de pagamento", href: "/financiamento" },
       { nome: "Fluxo de caixa (DFC)", icone: "caixa", descricao: "Entradas e saídas baixadas no Flow, com rateio", href: "/dfc" },
       { nome: "Conciliação bancária", icone: "conciliacao", descricao: "Extrato × movimento do Flow, mês a mês", href: "/conciliacao" },
+      { nome: "Pró-labore da diretoria", icone: "equipe", descricao: "Valores por empresa, bônus, descontos e quanto há em haver", href: "/prolabore" },
     ],
   },
   {

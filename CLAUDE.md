@@ -249,6 +249,21 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   "Validação de <mês>: diferente do Flow". Outubro/2026 entrou por um SQL à parte (nomes de clientes/fornecedores; não vai ao repositório),
   com a grafia de grupo/natureza unificada pela mais usada. Novembro ainda vem do Flow.
 
+### Pró-labore da diretoria (Financeiro, `/prolabore`)
+
+- 07/12/2026, migração `20261207000048_prolabore.sql`; desenho no doc `claude/central-lz7-prolabore-diretoria.md` do projeto ADM.
+- **Só a diretoria grava** (`pl_pode_editar()`, perfil `diretoria`); equipe e admin leem (`eh_equipe()`).
+- Diretor = `pl_diretores` (nome, pessoa da diretoria, **centro de custo do Flow**: DIRETORIA COMERCIAL / OPERACIONAL; aba Diretores).
+  Valor fixo por empresa em `pl_valores` (digitado direto na ficha; vale para meses abertos; fechar o mês guarda o retrato em `pl_meses.valores`).
+- Conta desde `pl_inicio()` = 2026-12 (`lib/prolabore-comum.ts`, `contaDoDiretor`): a receber = pró-labore por empresa + bônus (`pl_bonus`, único
+  campo digitável) − gastos marcados "descontar" − descontos fixos (`pl_descontos_fixos`, desde/até) − INSS/IRPF do Flow; em haver = soma de
+  (a receber − pago) mês a mês. Títulos do Flow pela view `pl_lancamentos` (sobre `dfc_lancamentos`, só baixados, centro do diretor): grupo
+  `pago` (natureza Pró-labore), `imposto` (INSS/IRPF/IRRF), `fora` (Distribuição entre os sócios), `gasto` (o resto, para marcar).
+- Marcar (`pl_marcar`, `pl_marcas`): a decisão vira sugestão para a natureza (`pl_sugestoes`, menos "Salários, encargos…"), "Aceitar as sugestões"
+  em lote. Fechar mês (`pl_fechar_mes`) exige nada pendente e trava bônus e marcas (gatilhos); "Reabrir" destrava.
+- Tela: cards por diretor (em haver em destaque), comparar diretores, em haver mês a mês, ficha do mês, aba Ano (planilha CSV),
+  recibo `/prolabore/recibo?diretor=&mes=` (imprimir/salvar PDF).
+
 ### Financiamento e confirmação de pagamento (Financeiro, `/financiamento`)
 
 - Migrado da aba "Financiamento e confirmação" da plataforma Contas a Receber LZ7 em 17/11/2026 (pacote `central-lz7-financiamento`:

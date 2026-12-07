@@ -1411,3 +1411,55 @@ end $$;
 reset role;
 delete from public.conc_docs where id = 'conc-teste'; delete from public.flow_movimentos; delete from public.acessos_dia; delete from public.erros_site;
 do $$ begin raise notice 'OK acessos, erros e movimentos'; end $$;
+
+-- 47) Pró-labore da diretoria: só a diretoria grava; conta, marcação com sugestão, fechamento e em haver
+insert into public.dfc_centros (id, descricao) values (901, 'DIRETORIA COMERCIAL'), (902, 'DIRETORIA OPERACIONAL');
+insert into public.dfc_naturezas (id, descricao) values (801, 'Pró-labore'), (802, 'Alimentação'), (803, 'INSS'), (804, 'Distribuição entre os sócios');
+insert into public.pl_diretores (nome, centro_id, ordem) values ('Diretor Teste', 901, 9);
+insert into public.dfc_titulos (tipo, flow_id, data_baixa, valor, valor_pago, natureza_id, centro_id, pessoa) values
+  ('pagar', 'PL1', '2031-01-05', 3000, 3000, 801, 901, 'DIRETOR'),
+  ('pagar', 'PL2', '2031-01-06', 100, 100, 802, 901, 'RESTAURANTE'),
+  ('pagar', 'PL3', '2031-01-07', 50, 50, 802, 901, 'PADARIA'),
+  ('pagar', 'PL4', '2031-01-08', 200, 200, 803, 901, 'INSS'),
+  ('pagar', 'PL5', '2031-01-09', 9000, 9000, 804, 901, 'DIRETOR'),
+  ('pagar', 'PL6', '2031-02-03', 40, 40, 802, 901, 'LANCHE'),
+  ('pagar', 'PL0', '2026-11-20', 999, 999, 802, 901, 'ANTES');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);  -- equipe/admin: lê, não grava
+do $$ declare d uuid; begin
+  select id into d from public.pl_diretores where nome = 'Diretor Teste';
+  if d is null then raise exception 'equipe não leu os diretores'; end if;
+  begin insert into public.pl_bonus (diretor_id, comp, descricao, valor) values (d, '2031-01', 'x', 1); raise exception 'equipe gravou bônus';
+  exception when insufficient_privilege then null; end;
+  begin perform public.pl_marcar(array['x'], true); raise exception 'equipe marcou'; exception when insufficient_privilege then null; end;
+  if (select count(*) from public.pl_lancamentos where diretor_id = d) <> 6 then raise exception 'lançamentos: %', (select count(*) from public.pl_lancamentos where diretor_id = d); end if;
+  if (select grupo from public.pl_lancamentos where titulo_id = 'PL1') <> 'pago' or (select grupo from public.pl_lancamentos where titulo_id = 'PL4') <> 'imposto'
+     or (select grupo from public.pl_lancamentos where titulo_id = 'PL5') <> 'fora' or (select grupo from public.pl_lancamentos where titulo_id = 'PL2') <> 'gasto'
+    then raise exception 'classificação errada'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);  -- diretoria grava
+do $$ declare d uuid; c2 text; c3 text; c6 text; begin
+  select id into d from public.pl_diretores where nome = 'Diretor Teste';
+  insert into public.pl_valores (diretor_id, empresa_id, valor) values (d, 'energia', 2000), (d, 'mob', 1500);
+  insert into public.pl_bonus (diretor_id, comp, descricao, valor) values (d, '2031-01', 'Meta', 500);
+  select chave into c2 from public.pl_lancamentos where titulo_id = 'PL2';
+  select chave into c3 from public.pl_lancamentos where titulo_id = 'PL3';
+  select chave into c6 from public.pl_lancamentos where titulo_id = 'PL6';
+  begin perform public.pl_fechar_mes(d, '2031-01', true); raise exception 'fechou com pendência'; exception when object_not_in_prerequisite_state then null; end;
+  if public.pl_marcar(array[c2], true) <> 1 then raise exception 'marcar'; end if;
+  if (select sugestao from public.pl_lancamentos where chave = c6) is not true then raise exception 'sugestão não veio'; end if;
+  perform public.pl_marcar(array[c3], false);
+  if (select descontar from public.pl_sugestoes where diretor_id = d and natureza_id = 802) is not false then raise exception 'sugestão não atualizou'; end if;
+  perform public.pl_fechar_mes(d, '2031-01', true);
+  if (select valores->>'energia' from public.pl_meses where diretor_id = d and comp = '2031-01') <> '2000.00' and
+     (select (valores->>'energia')::numeric from public.pl_meses where diretor_id = d and comp = '2031-01') <> 2000 then raise exception 'retrato dos valores'; end if;
+  begin insert into public.pl_bonus (diretor_id, comp, descricao, valor) values (d, '2031-01', 'tarde', 1); raise exception 'gravou em mês fechado';
+  exception when object_not_in_prerequisite_state then null; end;
+  begin perform public.pl_marcar(array[c2], false); raise exception 'mudou marca em mês fechado'; exception when object_not_in_prerequisite_state then null; end;
+  perform public.pl_fechar_mes(d, '2031-01', false);
+  if (select fechado from public.pl_meses where diretor_id = d and comp = '2031-01') then raise exception 'não reabriu'; end if;
+end $$;
+reset role;
+delete from public.pl_diretores where nome = 'Diretor Teste';
+delete from public.dfc_titulos where flow_id like 'PL%'; delete from public.dfc_naturezas where id between 801 and 804; delete from public.dfc_centros where id in (901, 902);
+do $$ begin raise notice 'OK pró-labore da diretoria'; end $$;
