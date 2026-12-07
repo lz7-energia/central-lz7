@@ -252,7 +252,8 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
 ### Pró-labore da diretoria (Financeiro, `/prolabore`)
 
 - 07/12/2026, migração `20261207000048_prolabore.sql`; desenho no doc `claude/central-lz7-prolabore-diretoria.md` do projeto ADM.
-- **Só a diretoria grava** (`pl_pode_editar()`, perfil `diretoria`); equipe e admin leem (`eh_equipe()`).
+- **Diretoria e admin gravam** (`pl_pode_editar()`; admin desde 07/12/2026, migração `20261207000049_prolabore_editavel.sql`); a equipe só lê (`eh_equipe()`).
+  Bônus e descontos fixos editáveis na linha (✎); títulos do Flow numa lista só com "Desconta / Não desconta" e filtros (Para marcar, Descontam, Não descontam, Todos).
 - Diretor = `pl_diretores` (nome, pessoa da diretoria, **centro de custo do Flow**: DIRETORIA COMERCIAL / OPERACIONAL; aba Diretores).
   Valor fixo por empresa em `pl_valores` (digitado direto na ficha; vale para meses abertos; fechar o mês guarda o retrato em `pl_meses.valores`).
 - Conta desde `pl_inicio()` = 2026-12 (`lib/prolabore-comum.ts`, `contaDoDiretor`): a receber = pró-labore por empresa + bônus (`pl_bonus`, único

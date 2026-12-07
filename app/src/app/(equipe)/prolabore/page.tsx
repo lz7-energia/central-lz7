@@ -25,7 +25,7 @@ export default async function Prolabore({ searchParams }: { searchParams: Promis
       diretorSel={q.diretor && ativos.some((d) => d.id === q.diretor) ? q.diretor : ativos[0]?.id ?? null}
       diretores={dados.diretores} empresas={dados.empresas} contas={contas}
       pessoas={dados.pessoasDiretoria} centros={(centros ?? []) as { id: number; descricao: string }[]}
-      podeEditar={perfil?.papel === "diretoria"}
+      podeEditar={perfil?.papel === "diretoria" || perfil?.papel === "admin"}
     />
   );
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Avatar } from "@/components/Avatar";
 import { nomeMes, somaComp, INICIO, type ContaMes, type Diretor, type Lanc } from "@/lib/prolabore-comum";
-import { addBonus, addFixo, apagarBonus, desmarcar, encerrarFixo, fecharMes, marcar, salvarDiretor, salvarValor, type R } from "./acoes";
+import { addBonus, addFixo, apagarBonus, desmarcar, editarBonus, editarFixo, encerrarFixo, fecharMes, marcar, salvarDiretor, salvarValor, type R } from "./acoes";
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dBR = (d: string) => d.split("-").reverse().join("/");
@@ -37,7 +37,7 @@ export function TelaProlabore(p: Props) {
       <div className="cabecalho">
         <div>
           <h1>Pró-labore da diretoria</h1>
-          <p className="sub">Valores por empresa, bônus e descontos; conta a partir de {nomeMes(INICIO)}.{!p.podeEditar && " Só a diretoria edita."}</p>
+          <p className="sub">Valores por empresa, bônus e descontos; conta a partir de {nomeMes(INICIO)}.{!p.podeEditar && " Só a diretoria e o administrador editam."}</p>
         </div>
         <div className="pl-abas">
           <Link className={p.aba === "mes" ? "ativa" : ""} href={q({ aba: null })}>Mês</Link>
@@ -199,10 +199,8 @@ function Ficha(p: Props & { diretor: Diretor }) {
           <h3>Bônus</h3>
           {c.bonus.length === 0 && <p className="pequeno mudo">Nenhum bônus no mês.</p>}
           <ul className="pl-lista">
-            {c.bonus.map((b) => (
-              <li key={b.id}><span>{b.descricao}</span><b className="pos">+ {brl(b.valor)}</b>
-                {pode && <button className="pl-x" title="Apagar" disabled={pend} onClick={() => rodar(() => apagarBonus(b.id))}>×</button>}</li>
-            ))}
+            {c.bonus.map((b) => <ItemEditavel key={b.id} descricao={b.descricao} valor={Number(b.valor)} sinal="+" pode={pode} pend={pend}
+              salvar={(d, v) => rodar(() => editarBonus(b.id, d, v))} apagar={() => rodar(() => apagarBonus(b.id))} />)}
           </ul>
           {pode && (
             <form className="pl-form" onSubmit={(ev) => { ev.preventDefault(); rodar(async () => { const r = await addBonus(p.diretor.id, p.mes, bDesc, bVal); if (r.ok) { setBDesc(""); setBVal(""); } return r; }); }}>
@@ -216,14 +214,11 @@ function Ficha(p: Props & { diretor: Diretor }) {
           <h3>Descontos fixos</h3>
           {c.fixos.length === 0 && <p className="pequeno mudo">Nenhum desconto fixo neste mês.</p>}
           <ul className="pl-lista">
-            {c.fixos.map((f) => (
-              <li key={f.id}>
-                <span>{f.descricao}<span className="pequeno mudo"> · desde {nomeMes(f.desde, true)}{f.ate ? ` até ${nomeMes(f.ate, true)}` : ""}</span></span>
-                <b className="neg">− {brl(f.valor)}</b>
-                {pode && <button className="pl-x" title={f.desde === p.mes ? "Apagar" : "Encerrar (vale até o mês passado)"} disabled={pend}
-                  onClick={() => rodar(() => encerrarFixo(f.id, f.desde === p.mes ? null : somaComp(p.mes, -1)))}>×</button>}
-              </li>
-            ))}
+            {c.fixos.map((f) => <ItemEditavel key={f.id} descricao={f.descricao} valor={Number(f.valor)} sinal="−" pode={pode} pend={pend}
+              extra={` · desde ${nomeMes(f.desde, true)}${f.ate ? ` até ${nomeMes(f.ate, true)}` : ""}`} ate={f.ate ?? ""} minAte={p.mes}
+              salvar={(d, v, ate) => rodar(() => editarFixo(f.id, d, v, ate ?? ""))}
+              apagar={() => rodar(() => encerrarFixo(f.id, f.desde === p.mes ? null : somaComp(p.mes, -1)))}
+              tituloApagar={f.desde === p.mes ? "Apagar" : "Encerrar (vale até o mês passado)"} />)}
           </ul>
           {pode && (
             <form className="pl-form" onSubmit={(ev) => { ev.preventDefault(); rodar(async () => { const r = await addFixo(p.diretor.id, fDesc, fVal, p.mes, fAte); if (r.ok) { setFDesc(""); setFVal(""); setFAte(""); } return r; }); }}>
@@ -252,39 +247,89 @@ function Ficha(p: Props & { diretor: Diretor }) {
       </div>
 
       {/* Títulos do Flow */}
-      <h3>Para marcar <span className="contador">{c.pendentes.length}</span></h3>
-      <p className="pequeno mudo" style={{ marginTop: 0 }}>Gastos do centro de custo do diretor no Flow. O que você decidir numa natureza vira sugestão para os próximos títulos dela.</p>
-      {c.pendentes.length === 0 ? <p className="pequeno mudo">Nada pendente.</p> : (
-        <>
-          {p.podeEditar && !c.fechado && (
-            <div className="pl-lote">
-              {comSugestao.length > 0 && <button className="botao" disabled={pend} onClick={() => rodar(async () => {
-                const sim = comSugestao.filter((l) => l.sugestao).map((l) => l.chave), nao = comSugestao.filter((l) => !l.sugestao).map((l) => l.chave);
-                const a = sim.length ? await marcar(sim, true) : { ok: "" }; if (a.erro) return a;
-                return nao.length ? marcar(nao, false) : a;
-              })}>Aceitar as {comSugestao.length} sugestões</button>}
-              <button className="botao secundario" disabled={pend} onClick={() => rodar(() => marcar(c.pendentes.map((l) => l.chave), false))}>Nenhum desconta</button>
-            </div>
-          )}
-          <TabelaLanc linhas={c.pendentes} acoes={p.podeEditar && !c.fechado ? (l) => (
-            <span className="pl-botoes">
-              <button className={`pl-b${l.sugestao === true ? " sug" : ""}`} disabled={pend} onClick={() => rodar(() => marcar([l.chave], true))}>Descontar</button>
-              <button className={`pl-b${l.sugestao === false ? " sug" : ""}`} disabled={pend} onClick={() => rodar(() => marcar([l.chave], false))}>Não descontar</button>
-            </span>
-          ) : undefined} sugestao />
-        </>
-      )}
+      <TitulosFlow c={c} pode={pode} pend={pend} rodar={rodar} nome={nome} />
 
-      <Recolhe titulo={`Descontados de ${nome}`} n={c.gastosDescontados.length} total={c.totalGastos}>
-        <TabelaLanc linhas={c.gastosDescontados} acoes={pode ? (l) => <button className="pl-b" disabled={pend} onClick={() => rodar(() => desmarcar(l.chave))}>Desfazer</button> : undefined} />
-      </Recolhe>
-      <Recolhe titulo="Não descontados (despesa da empresa)" n={c.naoDescontados.length}>
-        <TabelaLanc linhas={c.naoDescontados} acoes={pode ? (l) => <button className="pl-b" disabled={pend} onClick={() => rodar(() => desmarcar(l.chave))}>Desfazer</button> : undefined} />
-      </Recolhe>
       <Recolhe titulo="INSS e IRPF (Flow)" n={c.impostos.length} total={c.totalImpostos}><TabelaLanc linhas={c.impostos} /></Recolhe>
       <Recolhe titulo="Pagos (natureza Pró-labore)" n={c.pagos.length} total={c.totalPago}><TabelaLanc linhas={c.pagos} /></Recolhe>
       <Recolhe titulo="Fora da conta (Distribuição entre os sócios)" n={c.fora.length}><TabelaLanc linhas={c.fora} /></Recolhe>
     </section>
+  );
+}
+
+/* Linha de bônus / desconto fixo com edição na própria linha */
+function ItemEditavel({ descricao, valor, sinal, pode, pend, salvar, apagar, extra, ate, minAte, tituloApagar }: {
+  descricao: string; valor: number; sinal: "+" | "−"; pode: boolean; pend: boolean; extra?: string; ate?: string; minAte?: string; tituloApagar?: string;
+  salvar: (d: string, v: string, ate?: string) => void; apagar: () => void;
+}) {
+  const [ed, setEd] = useState(false);
+  const [d, setD] = useState(descricao), [v, setV] = useState(valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 })), [a, setA] = useState(ate ?? "");
+  if (ed) return (
+    <li className="pl-editando">
+      <input value={d} onChange={(e) => setD(e.target.value)} autoFocus />
+      <input value={v} onChange={(e) => setV(e.target.value)} inputMode="decimal" style={{ width: 120 }} />
+      {ate !== undefined && <input type="month" value={a} min={minAte} onChange={(e) => setA(e.target.value)} title="Até (opcional)" style={{ width: 150 }} />}
+      <button className="botao" disabled={pend} onClick={() => { salvar(d, v, a); setEd(false); }}>Salvar</button>
+      <button className="botao secundario" onClick={() => { setEd(false); setD(descricao); }}>Cancelar</button>
+    </li>
+  );
+  return (
+    <li>
+      <span>{descricao}{extra && <span className="pequeno mudo">{extra}</span>}</span>
+      <b className={sinal === "+" ? "pos" : "neg"}>{sinal} {brl(valor)}</b>
+      {pode && <button className="pl-x" title="Editar" onClick={() => setEd(true)}>✎</button>}
+      {pode && <button className="pl-x" title={tituloApagar ?? "Apagar"} disabled={pend} onClick={apagar}>×</button>}
+    </li>
+  );
+}
+
+/* Todos os gastos do Flow do mês numa lista só, cada um com "Desconta / Não desconta" */
+function TitulosFlow({ c, pode, pend, rodar, nome }: { c: ContaMes; pode: boolean; pend: boolean; rodar: (f: () => Promise<R>) => void; nome: string }) {
+  const todos = [...c.pendentes, ...c.gastosDescontados, ...c.naoDescontados].sort((a, b) => a.data_baixa.localeCompare(b.data_baixa) || a.chave.localeCompare(b.chave));
+  const [filtro, setFiltro] = useState<"todos" | "pendentes" | "desconta" | "nao">(c.pendentes.length ? "pendentes" : "todos");
+  const linhas = todos.filter((l) => filtro === "todos" || (filtro === "pendentes" ? l.marcado === null : filtro === "desconta" ? l.marcado === true : l.marcado === false));
+  const comSugestao = c.pendentes.filter((l) => l.sugestao !== null);
+  const escolher = (l: Lanc, desc: boolean) => rodar(() => (l.marcado === desc ? desmarcar(l.chave) : marcar([l.chave], desc)));
+  return (
+    <>
+      <h3>Títulos do Flow no mês <span className="contador">{todos.length}</span></h3>
+      <p className="pequeno mudo" style={{ marginTop: 0 }}>
+        Gastos do centro de custo de {nome} no Flow. Escolha em cada um se <b>desconta</b> dele ou <b>não desconta</b> (despesa da empresa).
+        A escolha numa natureza vira sugestão para os próximos títulos dela.
+      </p>
+      <div className="pl-filtros">
+        {([["pendentes", `Para marcar (${c.pendentes.length})`], ["desconta", `Descontam (${c.gastosDescontados.length})`], ["nao", `Não descontam (${c.naoDescontados.length})`], ["todos", `Todos (${todos.length})`]] as const)
+          .map(([k, t]) => <button key={k} className={filtro === k ? "ativo" : ""} onClick={() => setFiltro(k)}>{t}</button>)}
+        {pode && comSugestao.length > 0 && <button className="botao" style={{ marginLeft: "auto" }} disabled={pend} onClick={() => rodar(async () => {
+          const sim = comSugestao.filter((l) => l.sugestao).map((l) => l.chave), nao = comSugestao.filter((l) => !l.sugestao).map((l) => l.chave);
+          const a = sim.length ? await marcar(sim, true) : { ok: "" }; if (a.erro) return a;
+          return nao.length ? marcar(nao, false) : a;
+        })}>{comSugestao.length === 1 ? "Aceitar a sugestão" : `Aceitar as ${comSugestao.length} sugestões`}</button>}
+        {pode && c.pendentes.length > 0 && <button className="botao secundario" style={comSugestao.length ? undefined : { marginLeft: "auto" }} disabled={pend}
+          onClick={() => rodar(() => marcar(c.pendentes.map((l) => l.chave), false))}>Nenhum desconta</button>}
+      </div>
+      {linhas.length === 0 ? <p className="pequeno mudo">{filtro === "pendentes" ? "Nada para marcar." : "Nenhum título aqui."}</p> : (
+        <div className="tabela-caixa"><table className="pl-tabela">
+          <thead><tr><th>Baixa</th><th>Fornecedor</th><th>Natureza</th><th className="num">Valor</th><th>Entra como</th></tr></thead>
+          <tbody>{linhas.map((l) => (
+            <tr key={l.chave} className={l.marcado === null ? "pl-pendente" : ""}>
+              <td>{dBR(l.data_baixa)}</td>
+              <td>{l.pessoa ?? "—"}{l.descricao && <div className="pequeno mudo">{l.descricao.slice(0, 90)}</div>}</td>
+              <td>{l.natureza ?? "—"}</td>
+              <td className="num">{brl(Number(l.valor))}</td>
+              <td>
+                <div className={`pl-toggle${pode ? "" : " so-ler"}`}>
+                  <button className={l.marcado === true ? "on desc" : l.marcado === null && l.sugestao === true ? "sug" : ""} disabled={!pode || pend}
+                    onClick={() => escolher(l, true)}>Desconta</button>
+                  <button className={l.marcado === false ? "on nao" : l.marcado === null && l.sugestao === false ? "sug" : ""} disabled={!pode || pend}
+                    onClick={() => escolher(l, false)}>Não desconta</button>
+                </div>
+                {l.marcado === null && <div className="pequeno mudo">{l.sugestao === null ? "a marcar" : "sugestão destacada"}</div>}
+              </td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+    </>
   );
 }
 
