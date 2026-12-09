@@ -1515,3 +1515,23 @@ end $$;
 reset role;
 delete from public.pl_diretores where nome = 'Diretor Ano';
 do $$ begin raise notice 'OK pró-labore em haver anual'; end $$;
+
+-- 50) Uso das telas: normaliza a rota e só o admin lê
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+select public.registrar_uso('/pedidos/123?x=1'); select public.registrar_uso('/pedidos/456'); select public.registrar_uso('/colaboradores#folha&colab=9');
+select public.registrar_uso('/frota/0b9e2c1a-1111-2222-3333-444455556666'); select public.registrar_uso('/api/erro');
+do $$ begin
+  if exists (select 1 from public.uso_telas) then raise exception 'equipe leu o uso'; end if;
+  if exists (select 1 from public.admin_uso_telas(30)) then raise exception 'equipe viu o resumo'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', false);
+do $$ begin
+  if (select vezes from public.admin_uso_telas(30) where rota = '/pedidos/:id') <> 2 then raise exception 'rota com id: %', (select array_agg(rota) from public.admin_uso_telas(30)); end if;
+  if not exists (select 1 from public.admin_uso_telas(30) where rota = '/colaboradores#folha') then raise exception 'hash da página própria'; end if;
+  if not exists (select 1 from public.admin_uso_telas(30) where rota = '/frota/:id') then raise exception 'uuid'; end if;
+  if exists (select 1 from public.admin_uso_telas(30) where rota like '/api%') then raise exception 'api contou'; end if;
+end $$;
+reset role;
+delete from public.uso_telas;
+do $$ begin raise notice 'OK uso das telas'; end $$;

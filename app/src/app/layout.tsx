@@ -12,7 +12,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="pt-BR">
       <body>
         {children}
-        <script src="/erros.js?v=1" defer />
+        <script src="/erros.js?v=2" defer />
       </body>
     </html>
   );
