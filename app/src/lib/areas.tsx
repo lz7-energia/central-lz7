@@ -52,6 +52,7 @@ export const AREAS: Area[] = [
       { nome: "Pedidos do ADM", icone: "pedidos", descricao: "Compras, serviços, manutenção, iniciação e hotel", href: "/pedidos?setor=adm" },
       { nome: "Documentos da empresa", icone: "documentos", descricao: "Por empresa e unidade, com validades e alertas", href: "/arquivos" },
       { nome: "Frota", icone: "carro", descricao: "Carros e motoristas, documentos, manutenção, multas e abastecimento", href: "/frota" },
+      { nome: "Qualidade dos dados", icone: "alerta", descricao: "Cadastros incompletos que atrapalham as outras telas", href: "/qualidade" },
       { nome: "Mural e manuais", icone: "mural", descricao: "Comunicados, procedimentos e contatos" },
     ],
   },

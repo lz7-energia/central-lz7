@@ -556,6 +556,14 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   importação (`com_sincronizar_folha`). Auditoria com autor "Folha (sincronização)". Conferência em `/comissoes/folha`
   (`com_conferencia_folha`, sem CPF/Pix): pendentes de cargo, admissão diferente, ligados fora do Comercial, sem par na folha.
 
+## Qualidade dos dados (ADM, `/qualidade`)
+
+- 09/12/2026, migração `20261209000053_qualidade_dados.sql`: `qualidade_dados()` (security invoker, só a Central Administrativa) devolve uma linha
+  por verificação (grupo, chave, título, dica, quantidade, exemplos com link): clientes com título em aberto sem telefone; colaboradores ativos sem
+  CPF / Pix / centro de custo; obras com código provisório, instalação sem equipe, sem cidade; pedidos de venda aprovados sem código de projeto;
+  carros sem motorista / sem documento; notas pendentes no PIS e COFINS; diretores do pró-labore sem centro de custo. A tela mostra só o que tem
+  falta. Verificação nova = um `return query` a mais na função.
+
 ## Sistema (bastidor do administrador, `/sistema`)
 
 - 23/11/2026, migração `20261123000033_sistema_saude.sql`. Fora dos menus: só um link discreto "Sistema" no fim do `/perfil` do admin;
