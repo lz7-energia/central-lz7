@@ -25,18 +25,32 @@ const situacao = (r?: Rodada) =>
   !r ? { t: "Nunca rodou", c: "cinza" } : r.sucesso === null ? { t: "Rodando", c: "alerta" } : r.sucesso ? { t: "Ok", c: "ok" } : { t: "Falhou", c: "perigo" };
 const duracao = (r: Rodada) => (r.terminada_em ? `${Math.max(1, Math.round((Date.parse(r.terminada_em) - Date.parse(r.iniciada_em)) / 1000))} s` : "—");
 
+// Telas principais (para "ninguém abriu em 30 dias").
+const TELAS: [string, string][] = [
+  ["/inicio", "Início"], ["/pedidos", "Pedidos"], ["/pedidos/valores", "Valores a pagar"], ["/pedidos/tipos", "Tipos de pedido"], ["/pedidos/links", "Links do portal"],
+  ["/painel", "Notas a emitir"], ["/recebiveis", "Recebíveis"], ["/clientes", "Clientes"], ["/dfc", "Fluxo de caixa"], ["/conciliacao", "Conciliação"],
+  ["/financiamento", "Financiamento"], ["/prolabore", "Pró-labore"], ["/resumo", "Resumo da diretoria"], ["/fiscal", "PIS e COFINS"], ["/rh", "Vagas"],
+  ["/colaboradores", "Colaboradores"], ["/comissoes", "Comissões"], ["/conta-colaboradores", "Conta de colaboradores"], ["/arquivos", "Central de arquivos"],
+  ["/frota", "Frota"], ["/planner", "Planner"], ["/obras", "Central de Obras"], ["/obras/cronograma", "Cronograma de obras"], ["/busca", "Busca"],
+];
+const NOME_TELA = Object.fromEntries(TELAS);
+
 // Página de bastidor: fora dos menus, só o administrador entra (outros recebem "não encontrada").
 export default async function Sistema() {
   const perfil = await perfilAtual();
   if (perfil?.papel !== "admin") notFound();
   const sb = await supabaseUsuario();
-  const [{ data, error }, { data: acessosD }, { data: errosD }] = await Promise.all([
+  const [{ data, error }, { data: acessosD }, { data: errosD }, { data: usoD, error: usoErro }] = await Promise.all([
     sb.rpc("admin_saude"),
     sb.rpc("admin_acessos"),
     sb.from("erros_site").select("id, em, pagina, mensagem, detalhe, navegador, perfis(nome)").order("em", { ascending: false }).limit(60),
+    sb.rpc("admin_uso_telas", { p_dias: 30 }),
   ]);
   const acessos = (acessosD ?? []) as Acesso[];
   const erros = (errosD ?? []) as unknown as ErroSite[];
+  const uso = (usoD ?? []) as { rota: string; pessoas: number; vezes: number; ultimo: string; quem: string }[];
+  const usadas = new Set(uso.map((u) => u.rota));
+  const nunca = TELAS.filter(([r]) => !usadas.has(r));
   if (error || !data) return <div className="erro">Não foi possível ler a saúde do sistema: {error?.message}</div>;
   const s = data as Saude;
   const minutos = (iso: string) => Math.round((Date.parse(s.agora) - Date.parse(iso)) / 60000);
@@ -121,6 +135,24 @@ export default async function Sistema() {
           })}</tbody>
         </table></div>
         <p className="pequeno mudo" style={{ margin: "8px 0 0" }}>O histórico por dia começou em 06/12/2026; antes disso só existe o último login.</p>
+      </section>
+
+      <section className="cartao" style={{ marginBottom: 16 }} id="uso">
+        <h2 style={{ marginTop: 0 }}>Uso das telas <span className="pequeno mudo" style={{ fontWeight: 400 }}>últimos 30 dias</span></h2>
+        {usoErro ? <p className="mudo">Rode o SQL <code>20261209000052_uso_telas.sql</code> para começar a medir.</p> : uso.length === 0 ? (
+          <p className="mudo">Ainda sem registros: a contagem começa quando as pessoas abrem as telas.</p>
+        ) : (
+          <div className="tabela-caixa"><table>
+            <thead><tr><th>Tela</th><th>Nome</th><th className="num">Pessoas</th><th className="num">Vezes</th><th>Último uso</th><th>Quem</th></tr></thead>
+            <tbody>{uso.slice(0, 60).map((u) => (
+              <tr key={u.rota}><td><code>{u.rota}</code></td><td>{NOME_TELA[u.rota] ?? ""}</td><td className="num">{u.pessoas}</td><td className="num">{u.vezes}</td>
+                <td className="pequeno">{new Date(u.ultimo).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</td><td className="pequeno">{u.quem}</td></tr>
+            ))}</tbody>
+          </table></div>
+        )}
+        {!usoErro && uso.length > 0 && nunca.length > 0 && (
+          <p className="pequeno" style={{ margin: "10px 0 0" }}><b>Ninguém abriu em 30 dias:</b> {nunca.map(([, n]) => n).join(" · ")}</p>
+        )}
       </section>
 
       <section className="cartao" style={{ marginBottom: 16 }} id="erros">

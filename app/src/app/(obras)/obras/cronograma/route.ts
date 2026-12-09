@@ -52,7 +52,7 @@ export async function GET(req: Request) {
 <div class="toast" id="toast" role="status"></div>
 <script src="/colab-app/vendor/xlsx.full.min.js"></script>
 <script src="/colab-app/vendor/supabase.js"></script>
-<script src="/erros.js?v=1"></script>
+<script src="/erros.js?v=2"></script>
 <script src="/sessao.js?v=1"></script>
 <script>window.__CENTRAL=${json(central)};</script>
 <script src="/obras-app/cronograma.js?v=${VERSAO}"></script>
