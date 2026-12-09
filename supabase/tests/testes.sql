@@ -1550,3 +1550,31 @@ end $$;
 reset role;
 delete from public.obra_obras where codigo = 'PV-999'; delete from public.plat_docs where id = 'qd-teste';
 do $$ begin raise notice 'OK qualidade dos dados'; end $$;
+
+-- 52) Obrigações fiscais: vencimento com dia útil/feriado, gera guias só das ligadas, obras não vê
+do $$ begin
+  if public.fis_vencimento('2026-11', 1, 25, 'corrido', 'antecipa') <> '2026-12-24' then raise exception 'dia 25/12 feriado deveria antecipar: %', public.fis_vencimento('2026-11', 1, 25, 'corrido', 'antecipa'); end if;
+  if public.fis_vencimento('2026-12', 1, 10, 'corrido', 'posterga') <> '2027-01-11' then raise exception 'domingo deveria postergar'; end if;
+  if public.fis_vencimento('2026-11', 2, 10, 'util', 'antecipa') <> '2027-01-15' then raise exception '10º dia útil de janeiro: %', public.fis_vencimento('2026-11', 2, 10, 'util', 'antecipa'); end if;
+  if public.fis_vencimento('2027-01', 1, 31, 'corrido', 'antecipa') <> '2027-02-26' then raise exception 'último dia de fevereiro (domingo 28)'; end if;
+  if not public.feriado_nacional('2027-03-26') then raise exception 'sexta-feira santa 2027'; end if;
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+update public.fis_obrigacoes set ativo = true where nome = 'DARF PIS/COFINS';
+select public.fis_gerar_guias();
+do $$ begin
+  if (select count(*) from public.fis_guias) < 1 then raise exception 'não gerou guia'; end if;
+  if exists (select 1 from public.fis_guias g join public.fis_obrigacoes o on o.id = g.obrigacao_id where o.nome <> 'DARF PIS/COFINS') then raise exception 'gerou de obrigação desligada'; end if;
+  if (select public.fis_gerar_guias()) <> 0 then raise exception 'duplicou'; end if;
+end $$;
+update public.fis_guias set situacao = 'paga' where competencia = '2026-11';
+do $$ begin
+  if (select pago_em from public.fis_guias where competencia = '2026-11') is null then raise exception 'pago_em'; end if;
+  if (select atualizado_por from public.fis_guias where competencia = '2026-11') is null then raise exception 'carimbo'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', false);
+do $$ begin if exists (select 1 from public.fis_guias) then raise exception 'obras viu as guias'; end if; end $$;
+reset role;
+delete from public.fis_guias; update public.fis_obrigacoes set ativo = false;
+do $$ begin raise notice 'OK obrigações fiscais'; end $$;
