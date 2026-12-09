@@ -1535,3 +1535,18 @@ end $$;
 reset role;
 delete from public.uso_telas;
 do $$ begin raise notice 'OK uso das telas'; end $$;
+
+-- 51) Qualidade dos dados: só a equipe vê; acha obra provisória e colaborador sem Pix
+insert into public.obra_obras (codigo, nome_card, cliente, entrada, codigo_provisorio, origem) values ('PV-999', 'Obra provisória teste', 'Cliente teste', current_date, true, 'manual') on conflict do nothing;
+insert into public.plat_docs (colecao, id, data) values ('colab', 'qd-teste', '{"nome":"Fulano Teste","cpf":"","pixChave":"","centroCusto":""}');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', false);
+do $$ begin if exists (select 1 from public.qualidade_dados()) then raise exception 'obras viu a qualidade'; end if; end $$;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  if (select qtd from public.qualidade_dados() where chave = 'obra_codigo_provisorio') < 1 then raise exception 'obra provisória'; end if;
+  if not exists (select 1 from public.qualidade_dados() q, jsonb_array_elements(q.exemplos) e where q.chave = 'colab_sem_pix' and e->>'txt' = 'Fulano Teste') then raise exception 'colab sem pix'; end if;
+end $$;
+reset role;
+delete from public.obra_obras where codigo = 'PV-999'; delete from public.plat_docs where id = 'qd-teste';
+do $$ begin raise notice 'OK qualidade dos dados'; end $$;
