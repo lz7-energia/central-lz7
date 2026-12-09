@@ -465,6 +465,19 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   `lib/fiscal-escritorio.ts` lê o texto (unpdf) → `fiscal_escritorio_notas` / `fiscal_escritorio_apuracao` (`fiscal_importar_escritorio`).
   `conferir()` (`lib/fiscal.ts`) lista as diferenças nota a nota; "Seguir o escritório" = `fiscal_marcar_credito(ids, credito, 'escritorio')`.
 
+## Calendário de obrigações fiscais (Fiscal, `/fiscal/obrigacoes`)
+
+- 09/12/2026, migração `20261209000054_obrigacoes_fiscais.sql`. Catálogo `fis_obrigacoes` (nome, meses de competência que geram guia,
+  quantos meses depois, dia corrido ou N-ésimo dia útil, antecipa/posterga, só entrega ou com valor, responsável, aviso) vem **sugerido e
+  desligado**: a equipe confere os dias com o escritório e liga. `fis_gerar_guias()` cria uma guia por competência desde
+  `fis_obrig_config.inicio` (2026-11) até o mês atual e refaz o vencimento das não pagas quando a regra muda; `fis_vencimento()` usa
+  `eh_dia_util()` (fim de semana + `feriado_nacional()`, com Páscoa; estaduais/municipais não entram).
+- `fis_guias`: aguardando → recebida → conferida → paga (ou não se aplica), valor, observação, quem/quando (gatilho). Guia e comprovante no
+  bucket privado `fiscal-guias` (abrir: `/fiscal/obrigacoes/arquivo/[id]?tipo=guia|comprovante`); anexar a guia marca "recebida", o
+  comprovante marca "paga". RLS `eh_equipe()`.
+- Planner (`lib/obrigacoes-planner.ts`, ids `obr-<guia>`): "Pagar:/Entregar: <obrigação> MM/AAAA" no planner do responsável na data do
+  vencimento, até ficar paga; refeito nas ações e pelo agendador do planner (15 min), que antes gera as guias.
+
 ## Recrutamento e seleção (RH, `/rh`)
 
 - Vagas em cards ("3 vagas Vendedor · Comercial WB"): aberta em / dias aberta, previsão (vermelho se passou), gestor, contrato,

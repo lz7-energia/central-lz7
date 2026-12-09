@@ -13,7 +13,7 @@ export const AREAS: Area[] = [
       { nome: "Notas a emitir", icone: "quadro", descricao: "Obras concluídas sem nota, com dias parado", href: "/painel" },
       { nome: "Pedidos do Fiscal", icone: "pedidos", descricao: "Solicitações abertas pelos colaboradores", href: "/pedidos?setor=fiscal" },
       { nome: "PIS e COFINS", icone: "imposto", descricao: "Notas do Flow classificadas, saldo do mês e conferência", href: "/fiscal" },
-      { nome: "Calendário de obrigações", icone: "calendario", descricao: "Guias, vencimentos e comprovantes" },
+      { nome: "Calendário de obrigações", icone: "calendario", descricao: "Guias, vencimentos e comprovantes", href: "/fiscal/obrigacoes" },
     ],
   },
   {
