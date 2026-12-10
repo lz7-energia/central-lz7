@@ -16,15 +16,17 @@ export default async function Prolabore({ searchParams }: { searchParams: Promis
   const ate = mes > atual ? mes : atual;           // histórico até hoje (ou o mês escolhido, se for depois)
   const dados = await carregarProlabore(sb, ate);
   const { data: centros } = await sb.from("dfc_centros").select("id, descricao").order("descricao");
-  const ativos = dados.diretores.filter((d) => d.ativo);
   const contas = Object.fromEntries(dados.diretores.map((d) => [d.id, contaDoDiretor(dados, d.id, ate)]));
   const ano = Number(mes.slice(0, 4));
   const emhaver = Object.fromEntries(dados.diretores.map((d) => [d.id, emHaverDoDiretor(dados, d.id, ano)]));
-  const aba = q.aba === "ano" || q.aba === "config" ? q.aba : "mes";
+  const diretorSel = q.diretor && dados.diretores.some((d) => d.id === q.diretor) ? q.diretor : null;
+  const aba = diretorSel
+    ? (q.aba === "emhaver" || q.aba === "fixos" ? q.aba : "mes")
+    : (q.aba === "ano" || q.aba === "config" ? q.aba : "geral");
   return (
     <TelaProlabore
       aba={aba} mes={mes} atual={atual}
-      diretorSel={q.diretor && ativos.some((d) => d.id === q.diretor) ? q.diretor : ativos[0]?.id ?? null}
+      diretorSel={diretorSel} vigencias={dados.valores}
       diretores={dados.diretores} empresas={dados.empresas} contas={contas} emhaver={emhaver} hoje={hojeSP()}
       pessoas={dados.pessoasDiretoria} centros={(centros ?? []) as { id: number; descricao: string }[]}
       podeEditar={perfil?.papel === "diretoria" || perfil?.papel === "admin"}

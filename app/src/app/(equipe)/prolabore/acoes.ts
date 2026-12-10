@@ -22,10 +22,17 @@ const fim = (r: { error: { code?: string; message?: string } | null }, ok: strin
   return { ok };
 };
 
-export async function salvarValor(diretor: string, empresa: string, valor: string): Promise<R> {
+/** Valor fixo de uma empresa a partir de um mês (substitui o que já houver para o mesmo mês). Valor 0 = para de pagar por essa empresa. */
+export async function salvarValor(diretor: string, empresa: string, valor: string, desde: string): Promise<R> {
   const c = await cliente(); if ("erro" in c) return { erro: c.erro };
   const v = valorDe(valor); if (!(v >= 0)) return { erro: "Valor inválido." };
-  return fim(await c.sb.from("pl_valores").upsert({ diretor_id: diretor, empresa_id: empresa, valor: v }), "Valor salvo.");
+  if (!/^\d{4}-\d{2}$/.test(desde)) return { erro: "Escolha a partir de que mês vale." };
+  if (!empresa) return { erro: "Escolha a empresa." };
+  return fim(await c.sb.from("pl_valores_vig").upsert({ diretor_id: diretor, empresa_id: empresa, desde, valor: v }), "Valor fixo salvo.");
+}
+export async function apagarValor(diretor: string, empresa: string, desde: string): Promise<R> {
+  const c = await cliente(); if ("erro" in c) return { erro: c.erro };
+  return fim(await c.sb.from("pl_valores_vig").delete().eq("diretor_id", diretor).eq("empresa_id", empresa).eq("desde", desde), "Valor apagado.");
 }
 
 export async function addBonus(diretor: string, comp: string, descricao: string, valor: string): Promise<R> {

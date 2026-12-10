@@ -13,6 +13,7 @@ export type Bonus = { id: number; diretor_id: string; comp: string; descricao: s
 export type DescFixo = { id: number; diretor_id: string; descricao: string; valor: number; desde: string; ate: string | null };
 export type Movimento = { id: number; diretor_id: string; tipo: "credito" | "retirada"; data: string; valor: number; descricao: string | null; empresa_id: string | null };
 export type EmHaverValor = { diretor_id: string; ano: number; empresa_id: string; valor: number };
+export type Vigencia = { diretor_id: string; empresa_id: string; desde: string; valor: number; criado_em?: string | null };
 export type Mes = { diretor_id: string; comp: string; valores: Record<string, number> | null; fechado: boolean; fechado_em: string | null; fechado_por: string | null };
 
 export type ContaMes = {
@@ -39,17 +40,26 @@ const soma = <T,>(l: T[], f: (x: T) => number) => r2(l.reduce((s, x) => s + Numb
 export type DadosPL = {
   diretores: Diretor[]; pessoasDiretoria: { id: string; nome: string }[];
   empresas: { id: string; nome: string; cor: string | null }[];
-  valores: { diretor_id: string; empresa_id: string; valor: number }[];
+  valores: Vigencia[];   // valor fixo por empresa, cada um com o mês em que passa a valer
   meses: Mes[]; bonus: Bonus[]; fixos: DescFixo[]; lanc: Lanc[]; movimentos: Movimento[]; emhaver: EmHaverValor[];
 };
+
+/** Valor de cada empresa num mês: o último cadastrado com "vale a partir de" <= mês. */
+export function valoresDoMes(vig: Vigencia[], diretorId: string, comp: string): Record<string, number> {
+  const r: Record<string, { desde: string; valor: number }> = {};
+  for (const v of vig) {
+    if (v.diretor_id !== diretorId || v.desde > comp) continue;
+    if (!r[v.empresa_id] || v.desde > r[v.empresa_id].desde) r[v.empresa_id] = { desde: v.desde, valor: Number(v.valor) };
+  }
+  return Object.fromEntries(Object.entries(r).map(([k, x]) => [k, x.valor]));
+}
 
 /** Conta de um diretor em cada mês, de INICIO até `ate`, com o em haver acumulado. */
 export function contaDoDiretor(d: DadosPL, diretorId: string, ate: string): ContaMes[] {
   const empresas = d.empresas;
-  const atuais = Object.fromEntries(d.valores.filter((v) => v.diretor_id === diretorId).map((v) => [v.empresa_id, Number(v.valor)]));
   return compsAte(ate).map((comp) => {
     const mes = d.meses.find((m) => m.diretor_id === diretorId && m.comp === comp);
-    const vals = mes?.fechado && mes.valores ? mes.valores : atuais;
+    const vals = mes?.fechado && mes.valores ? mes.valores : valoresDoMes(d.valores, diretorId, comp);
     const porEmpresa = empresas.map((e) => ({ empresa: e.id, valor: Number(vals[e.id] || 0) }));
     const prolabore = soma(porEmpresa, (x) => x.valor);
     const bonus = d.bonus.filter((b) => b.diretor_id === diretorId && b.comp === comp);

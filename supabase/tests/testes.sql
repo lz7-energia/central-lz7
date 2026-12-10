@@ -1440,7 +1440,9 @@ end $$;
 select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);  -- diretoria grava
 do $$ declare d uuid; c2 text; c3 text; c6 text; begin
   select id into d from public.pl_diretores where nome = 'Diretor Teste';
-  insert into public.pl_valores (diretor_id, empresa_id, valor) values (d, 'energia', 2000), (d, 'mob', 1500);
+  insert into public.pl_valores_vig (diretor_id, empresa_id, desde, valor) values (d, 'energia', '2031-01', 2000), (d, 'mob', '2031-01', 1500), (d, 'energia', '2031-02', 2500);
+  if (public.pl_valores_do_mes(d, '2031-01')->>'energia')::numeric <> 2000 or (public.pl_valores_do_mes(d, '2031-03')->>'energia')::numeric <> 2500
+     or (public.pl_valores_do_mes(d, '2031-03')->>'mob')::numeric <> 1500 or public.pl_valores_do_mes(d, '2030-12') <> '{}'::jsonb then raise exception 'vigência dos valores'; end if;
   insert into public.pl_bonus (diretor_id, comp, descricao, valor) values (d, '2031-01', 'Meta', 500);
   select chave into c2 from public.pl_lancamentos where titulo_id = 'PL2';
   select chave into c3 from public.pl_lancamentos where titulo_id = 'PL3';

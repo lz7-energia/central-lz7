@@ -1199,3 +1199,19 @@ details.ver-mais.cartao[open] > summary { margin-bottom: 10px; }
   .resumo.resumo-dinheiro > :last-child { grid-column: 1 / -1; }
   .resumo.resumo-dinheiro .numero { font-size: 1.25rem; overflow-wrap: anywhere; }
 }
+/* Pró-labore: escolher quem e o quê (10/12/2026) */
+.pl-nav { display: flex; flex-direction: column; gap: 10px; margin: 0 0 18px; }
+.pl-quem { display: flex; gap: 6px; flex-wrap: wrap; }
+.pl-quem a { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px 6px 8px; border-radius: 999px; background: #fff;
+  border: 1px solid #e1e5e3; color: var(--texto); text-decoration: none; font-weight: 500; }
+.pl-quem a:first-child { padding-left: 14px; }
+.pl-quem a:hover { border-color: #124735; }
+.pl-quem a.ativo { background: #124735; border-color: #124735; color: #fff; }
+.pl-quem a.ativo .contador { background: #fff; color: #124735; }
+.pl-nav .abas { margin: 0; }
+.pl-card-abrir { margin-top: 10px; font-size: .85rem; color: #124735; font-weight: 600; }
+.pl-card-mes { margin-bottom: 12px; }
+@media (max-width: 900px) {
+  .pl-quem { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+  .pl-quem a { flex-shrink: 0; white-space: nowrap; }
+}
