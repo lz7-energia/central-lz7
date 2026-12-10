@@ -68,17 +68,12 @@ export function Notas(p: {
         <div className={`indicador${p.aEmitir.length ? " destaque" : ""}`}>
           <div className="rotulo">A emitir</div>
           <div className="numero">{p.aEmitir.length}</div>
-          <div className="detalhe">{moeda(p.aEmitir.reduce((s, l) => s + Number(l.valor_total ?? 0), 0))}</div>
+          <div className="detalhe">{moeda(p.aEmitir.reduce((s, l) => s + Number(l.valor_total ?? 0), 0))}{comAviso ? ` · ${comAviso} com OS pendente no Flow` : ""}</div>
         </div>
         <div className="indicador">
           <div className="rotulo">Parados há {DIAS_ALERTA}+ dias</div>
           <div className="numero" style={parados ? { color: "var(--perigo)" } : undefined}>{parados}</div>
           <div className="detalhe">desde a conclusão da obra</div>
-        </div>
-        <div className="indicador">
-          <div className="rotulo">Concluídas no cronograma</div>
-          <div className="numero" style={comAviso ? { color: "var(--alerta, #b7791f)" } : undefined}>{comAviso}</div>
-          <div className="detalhe">OS ou pedido pendente no Flow</div>
         </div>
         <div className="indicador">
           <div className="rotulo">Emitidas este mês</div>
@@ -144,7 +139,7 @@ export function Notas(p: {
 
 function ListaAEmitir({ linhas, vazio }: { linhas: NotaAEmitir[]; vazio: string }) {
   return (
-    <div className="tabela-caixa">
+    <div className="tabela-caixa cartoes-celular">
       <table>
         <thead>
           <tr><th>Parado</th><th>Projeto e cliente</th><th>Valor</th><th>Situação</th><th>Vendedor</th><th></th></tr>
@@ -165,17 +160,17 @@ function LinhaEmitir({ l }: { l: NotaAEmitir }) {
   const n = nomesDoCliente(l);
   return (
     <tr style={pendente ? { opacity: 0.5 } : undefined}>
-      <td style={{ whiteSpace: "nowrap" }}>
+      <td data-r="Parado" style={{ whiteSpace: "nowrap" }}>
         <span className={`dias${l.dias >= DIAS_ALERTA ? " alto" : ""}`}>{l.dias} {l.dias === 1 ? "dia" : "dias"}</span>
         <div className="pequeno mudo">desde {fmtData(l.desde)}</div>
       </td>
-      <td>
+      <td className="cc-titulo">
         <div className="codigo">{l.codigo_projeto ?? `Pedido ${l.numero}`}</div>
         <div><strong>{n.principal}</strong></div>
         {n.apoio.filter((v) => v !== l.codigo_projeto).map((v) => <div key={v} className="pequeno mudo">{v}</div>)}
       </td>
-      <td style={{ whiteSpace: "nowrap" }}>{l.valor_total != null ? moeda(l.valor_total) : "—"}{l.numero ? <div className="pequeno mudo">Pedido {l.numero}</div> : null}</td>
-      <td style={{ maxWidth: 320 }}>
+      <td data-r="Valor" className="cc-valor" style={{ whiteSpace: "nowrap" }}>{l.valor_total != null ? moeda(l.valor_total) : "—"}{l.numero ? <div className="pequeno mudo">Pedido {l.numero}</div> : null}</td>
+      <td data-r="Situação" style={{ maxWidth: 320 }}>
         {l.origem === "flow"
           ? <span className="pequeno">OS {l.os_numero ? `${l.os_numero}: ` : ""}{l.os_status}</span>
           : <span className="etiqueta" style={{ background: "#fdf3dc", color: "#8a5a00", whiteSpace: "normal" }}>{l.aviso}</span>}
@@ -183,7 +178,7 @@ function LinhaEmitir({ l }: { l: NotaAEmitir }) {
           <div className="pequeno"><a href={`/obras/cronograma#obra=${encodeURIComponent(l.codigo_projeto)}`}>Ver no cronograma</a></div>
         )}
       </td>
-      <td className="pequeno">{l.responsavel ?? "—"}</td>
+      <td data-r="Vendedor" className="pequeno">{l.responsavel ?? "—"}</td>
       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
         {nota !== null ? (
           <form style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}
@@ -210,7 +205,7 @@ function ListaEmitidas({ linhas }: { linhas: LinhaPainel[] }) {
   const [pendente, iniciar] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
   return (
-    <div className="tabela-caixa">
+    <div className="tabela-caixa cartoes-celular">
       {erro && <div className="erro">{erro}</div>}
       <table>
         <thead>
@@ -222,15 +217,15 @@ function ListaEmitidas({ linhas }: { linhas: LinhaPainel[] }) {
             const n = nomesDoCliente(l);
             return (
               <tr key={l.flow_id} style={pendente ? { opacity: 0.6 } : undefined}>
-                <td style={{ whiteSpace: "nowrap" }}>
+                <td data-r="Nota" style={{ whiteSpace: "nowrap" }}>
                   {l.nf_numero ? `NF ${l.nf_numero}` : "Sem número"}
                   <div className="pequeno mudo">{l.nf_emitida_em ? fmtData(l.nf_emitida_em) : l.nota_manual ? "marcada à mão" : ""}</div>
                 </td>
-                <td>
+                <td className="cc-titulo">
                   <div className="codigo">{l.codigo_projeto ?? `Pedido ${l.numero}`}</div>
                   <div><strong>{n.principal}</strong></div>
                 </td>
-                <td style={{ whiteSpace: "nowrap" }}>{moeda(l.valor_total)}</td>
+                <td data-r="Valor" className="cc-valor" style={{ whiteSpace: "nowrap" }}>{moeda(l.valor_total)}</td>
                 <td>
                   <div className="barra" aria-label={`${l.pct_recebido}% recebido`}><div style={{ width: `${Math.min(100, Number(l.pct_recebido))}%` }} /></div>
                   <div className="pequeno mudo" style={{ marginTop: 4 }}>

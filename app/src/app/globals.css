@@ -1161,3 +1161,26 @@ tr.linha-grupo.atrasado td { color: var(--perigo); }
   .cartoes-acao { grid-template-columns: 1fr; }
   .menu-config-lista { right: auto; left: 0; }
 }
+/* passo 4: no cartão, o título vem primeiro mesmo quando não é a 1ª coluna */
+@media (max-width: 900px) {
+  .cartoes-celular tbody > tr:not(.linha-grupo) { display: flex; flex-direction: column; }
+  .cartoes-celular td.cc-titulo { order: -1; }
+  .frota-cards { grid-template-columns: 1fr; }
+  .grade-empresas { grid-template-columns: 1fr; }
+  .duas-colunas { grid-template-columns: 1fr; }
+  .arq-topo, .busca-arq { flex-wrap: wrap; }
+}
+.resumo.resumo-3 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.abas-rolar { width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.abas-rolar > * { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 900px) {
+  .resumo.resumo-3 { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .resumo.resumo-3 .indicador { padding: 12px; }
+  .resumo.resumo-3 .rotulo { font-size: 12px; }
+}
+.resumo.resumo-4 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.duas-colunas > * { min-width: 0; }
+@media (max-width: 900px) {
+  .resumo.resumo-4 { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .resumo.resumo-4 .indicador { padding: 12px; }
+}
