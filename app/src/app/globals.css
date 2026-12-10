@@ -1110,3 +1110,54 @@ body.ml-travado { overflow: hidden; }
   .hoje-acao { display: none; }
   .hoje-areas { gap: 10px; }
 }
+
+/* ---------- Redesenho, passo 3 (10/12/2026): "Ver mais", cartões de ação e tabelas em cartões no celular ---------- */
+.ver-mais { margin: 0 0 14px; }
+.ver-mais > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; font-weight: 500; color: var(--texto-2); padding: 6px 2px; }
+.ver-mais > summary::-webkit-details-marker { display: none; }
+.ver-mais > summary::before { content: "▸"; font-size: 0.75rem; transition: transform 0.12s; }
+.ver-mais[open] > summary::before { transform: rotate(90deg); }
+.ver-mais > summary:hover { color: var(--texto); }
+.ver-mais[open] > summary { margin-bottom: 8px; }
+.menu-config { position: relative; }
+.menu-config > summary { list-style: none; }
+.menu-config > summary::-webkit-details-marker { display: none; }
+.menu-config-lista { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; background: #fff; border-radius: 12px; box-shadow: 0 8px 24px rgba(16, 24, 20, 0.14); padding: 6px; min-width: 240px; display: flex; flex-direction: column; }
+.menu-config-lista a { padding: 9px 12px; border-radius: 8px; text-decoration: none; color: var(--texto); font-size: 0.92rem; }
+.menu-config-lista a:hover { background: var(--fundo); }
+.bloco-acao { margin-bottom: 20px; }
+.bloco-acao h2, .titulo-lista { font-size: 1.02rem; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.titulo-lista-linha { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.cartoes-acao { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.cartao-acao { background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; border-left: 3px solid var(--marca); }
+.cartao-acao-cab { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.cartao-acao-cab .linha { font-weight: 600; color: var(--texto); text-decoration: none; }
+tr.linha-grupo td { background: #f6f8f7; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--texto-2); padding-top: 8px; padding-bottom: 8px; }
+tr.linha-grupo.atrasado td { color: var(--perigo); }
+
+@media (max-width: 900px) {
+  .cartoes-celular { background: transparent; box-shadow: none; overflow: visible; border: 0; }
+  .cartoes-celular table, .cartoes-celular tbody, .cartoes-celular tr, .cartoes-celular td { display: block; width: 100%; }
+  .cartoes-celular thead { display: none; }
+  .cartoes-celular tbody > tr { background: #fff; border-radius: 14px; box-shadow: var(--sombra); margin: 0 0 10px; padding: 12px 14px; }
+  .cartoes-celular tbody > tr.linha-grupo { background: none; box-shadow: none; padding: 8px 2px 2px; margin: 0; }
+  .cartoes-celular tbody > tr.linha-grupo td { background: none; padding: 0; }
+  .cartoes-celular tbody > tr.linha-edicao { margin-top: -6px; }
+  .cartoes-celular td { border: 0; padding: 3px 0; text-align: left; }
+  .cartoes-celular td.num { text-align: left; }
+  .cartoes-celular.tabela-rolagem { max-height: none; overflow: visible; }
+  .cartoes-celular td[data-r] { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: baseline; text-align: right; }
+  .cartoes-celular td[data-r]::before { text-align: left; }
+  .cartoes-celular td[data-r]::before { content: attr(data-r); grid-row: 1 / span 9; font-size: 0.78rem; color: #8a948f; font-weight: 500; }
+  .cartoes-celular td[data-r] > * { grid-column: 2; justify-self: end; text-align: right; }
+  .cartoes-celular td.cc-titulo { font-size: 1rem; font-weight: 600; padding-bottom: 6px; }
+  .cartoes-celular td.cc-valor { font-size: 1.02rem; font-weight: 700; }
+  .cartoes-celular td.acoes-linha, .cartoes-celular td:last-child:not([data-r]) { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--borda); margin-top: 6px; }
+  .cartoes-celular td.vazio { background: #fff; border-radius: 14px; padding: 20px; text-align: center; }
+  .cartoes-celular .col-motivo { white-space: normal; }
+  .cartoes-celular input.campo, .cartoes-celular select.campo { min-width: 0 !important; width: 60%; }
+  .abas { overflow-x: auto; max-width: 100%; flex-wrap: nowrap; }
+  .abas a { white-space: nowrap; }
+  .cartoes-acao { grid-template-columns: 1fr; }
+  .menu-config-lista { right: auto; left: 0; }
+}

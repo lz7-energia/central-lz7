@@ -70,6 +70,13 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
     ? await sb.from("solicitantes").select("colab_id, nome").in("colab_id", idsGestores)
     : { data: [] as { colab_id: string; nome: string }[] };
   const nomeGestor = new Map((gestores ?? []).map((g) => [g.colab_id, g.nome]));
+  // "Para aceitar" em cartões no topo (redesenho): só na visão "Em aberto" sem busca
+  const mostrarNovos = ver === "abertos" && !busca;
+  const novos = mostrarNovos ? pedidos.filter((p) => p.status === "aberto") : [];
+  const parados = mostrarNovos ? pedidos.filter((p) => p.status === "aguardando_aprovacao" && Date.now() - Date.parse(p.criado_em) > 24 * 3600000) : [];
+  const lista = mostrarNovos ? pedidos.filter((p) => p.status !== "aberto") : pedidos;
+  const nomeSetor = (id: string) => (setores ?? []).find((s) => s.id === id)?.nome;
+  const ha = (iso: string) => { const h = Math.floor((Date.now() - Date.parse(iso)) / 3600000); return h < 1 ? "agora há pouco" : h < 24 ? `há ${h} h` : `há ${Math.floor(h / 24)} dia${h >= 48 ? "s" : ""}`; };
 
   return (
     <>
@@ -77,12 +84,16 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
       <div className="cabecalho">
         <div>
           <h1>Pedidos</h1>
-          <p className="sub">Fila de pedidos abertos pelos colaboradores e pelos módulos da central.</p>
         </div>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <Link href="/pedidos/valores" className="botao secundario pequeno">Valores a pagar</Link>
-        <Link href="/pedidos/links" className="botao secundario pequeno">Links do portal</Link>
-        <Link href="/pedidos/tipos" className="botao secundario pequeno">Tipos de pedido</Link>
+        <details className="menu-config">
+          <summary className="botao secundario pequeno">Configurar ▾</summary>
+          <div className="menu-config-lista">
+            <Link href="/pedidos/tipos">Tipos de pedido</Link>
+            <Link href="/pedidos/links">Links do portal e dos gestores</Link>
+          </div>
+        </details>
         <form className="filtros" style={{ margin: 0 }} action="/pedidos">
           {filtros.setor && <input type="hidden" name="setor" value={filtros.setor} />}
           <input type="search" name="busca" placeholder="Buscar protocolo" defaultValue={busca} aria-label="Buscar protocolo" />
@@ -90,7 +101,33 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
         </div>
       </div>
 
-      <LinkPortalGeral antirrobo={antirroboLigado()} />
+      <details className="ver-mais">
+        <summary>Link do portal para os colaboradores</summary>
+        <LinkPortalGeral antirrobo={antirroboLigado()} />
+      </details>
+
+      {novos.length > 0 && (
+        <section className="bloco-acao">
+          <h2>Para aceitar <span className="contador">{novos.length}</span></h2>
+          <div className="cartoes-acao">
+            {novos.map((p) => (
+              <div key={p.id} className="cartao-acao">
+                <div className="cartao-acao-cab">
+                  <Link className="linha" href={`/pedidos/${p.id}`}>{p.tipos_pedido?.nome ?? "Pedido"}</Link>
+                  <span className="pequeno mudo">{ha(p.criado_em)}</span>
+                </div>
+                <div className="pequeno mudo">{p.protocolo} · {nomeSetor(p.setor_id)} · {p.origem === "automatico" ? "Automático" : p.solicitantes?.nome}</div>
+                <FormResposta id={p.id} prazo={p.prazo} compacto />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {parados.length > 0 && (
+        <div className="aviso-portal alerta-portal" style={{ marginBottom: 14 }}>
+          <strong>{parados.length} pedido{parados.length === 1 ? "" : "s"} esperando o gestor há mais de 24 h.</strong> Estão destacados na lista, com o botão &ldquo;Cobrar gestor&rdquo;.
+        </div>
+      )}
       <div className="filtros">
         <div className="abas" aria-label="Setor">
           <Link href={href(filtros, { setor: undefined })} className={!filtros.setor ? "ativo" : ""}>
@@ -118,7 +155,8 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
 
       {error && <div className="erro">Não foi possível carregar os pedidos.</div>}
 
-      <div className="tabela-caixa">
+      {mostrarNovos && novos.length > 0 && <h2 className="titulo-lista">Em andamento</h2>}
+      <div className="tabela-caixa cartoes-celular">
         <table>
           <thead>
             <tr>
@@ -132,29 +170,29 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
             </tr>
           </thead>
           <tbody>
-            {pedidos.length === 0 && (
+            {lista.length === 0 && (
               <tr>
                 <td colSpan={7} className="vazio">
                   {busca ? "Nenhum pedido com esse protocolo." : "Nenhum pedido aqui."}
                 </td>
               </tr>
             )}
-            {pedidos.map((p) => {
+            {lista.map((p) => {
               const atrasado = p.prazo && p.prazo < hoje && STATUS_ABERTOS.includes(p.status);
               const parado = p.status === "aguardando_aprovacao" && Date.now() - Date.parse(p.criado_em) > 24 * 3600000;
               return (
                 <tr key={p.id} className={parado ? "linha-parada" : undefined}>
-                  <td>
+                  <td className="cc-titulo">
                     <Link className="linha" href={`/pedidos/${p.id}`}>
                       {p.protocolo}
                     </Link>
                   </td>
-                  <td>
+                  <td data-r="Pedido">
                     {p.tipos_pedido?.nome}
                     <div className="pequeno mudo">{(setores ?? []).find((s) => s.id === p.setor_id)?.nome}</div>
                   </td>
-                  <td>{p.origem === "automatico" ? <span className="mudo">Automático</span> : p.solicitantes?.nome}</td>
-                  <td>
+                  <td data-r="Solicitante">{p.origem === "automatico" ? <span className="mudo">Automático</span> : p.solicitantes?.nome}</td>
+                  <td data-r="Situação">
                     <span className={`etiqueta ${p.pago_em ? "verde" : STATUS[p.status].cor}`}>{p.pago_em ? "Pago" : STATUS[p.status].rotulo}</span>
                     {p.status === "aguardando_aprovacao" && (
                       <div className="pequeno mudo" style={{ marginTop: 4 }}>
@@ -164,14 +202,14 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
                       </div>
                     )}
                   </td>
-                  <td>
+                  <td data-r="Responsável">
                     {p.status === "aberto" ? <FormResposta id={p.id} prazo={p.prazo} compacto /> : p.responsavel?.nome ?? <span className="mudo">—</span>}
                   </td>
-                  <td className={atrasado ? "atrasado" : ""}>
+                  <td data-r="Previsão" className={atrasado ? "atrasado" : ""}>
                     {fmtData(p.prazo)}
                     {atrasado && <div className="pequeno">atrasado</div>}
                   </td>
-                  <td className="mudo pequeno">{dataHora(p.criado_em)}</td>
+                  <td data-r="Aberto em" className="mudo pequeno">{dataHora(p.criado_em)}</td>
                 </tr>
               );
             })}
