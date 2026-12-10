@@ -606,6 +606,7 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   `{"movimentos": "AAAA-MM"}` (lê `movimentosBancarios/`, só GET, grava `flow_movimentos`; não mexe no DFC); "Comparar" =
   `conc_comparar_movimentos(mes)`: por conciliação que começa no mês, linhas do Flow do Excel (data + valor em centavos) × API, no banco da
   API que mais bate (iguais, só no Excel, só na API, sinal trocado). Só se bater em todos os bancos a conciliação passa a puxar sozinha (não feito).
+  Formato confirmado em 10/12/2026: `valor` sempre positivo, sinal em `operacao` ("+"/"-"), `origemOperacao` PG/RC/MB, `nomeBanco`, `descricao`.
 - **Uso das telas** (09/12/2026, `#uso`, migração `20261209000052_uso_telas.sql`): `public/erros.js` (v=2) também manda cada tela aberta
   (ao abrir e a cada troca de endereço/hash) para `/api/uso` → `registrar_uso` (`uso_telas`: pessoa × dia × rota; ids viram `:id`; hash só nas
   páginas próprias). `admin_uso_telas(dias)` = por rota: pessoas, vezes, último uso, quem; a tela lista "Ninguém abriu em 30 dias" (lista `TELAS`).

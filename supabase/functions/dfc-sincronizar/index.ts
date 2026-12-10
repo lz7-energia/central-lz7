@@ -130,12 +130,14 @@ async function gravarAbertos(sb: any, linhas: any[]): Promise<boolean> {
   return true;
 }
 
-/** Movimento bancário do Flow (teste de 06/12/2026): campos com nomes alternativos, porque o formato ainda não foi visto. */
+/** Movimento bancário do Flow: valor sempre positivo + operacao (+/-); origemOperacao = PG/RC/MB; nomeBanco. */
 export function linhaMovimento(m: any, agora: string) {
   const valorBruto = num(m.valor ?? m.valorMovimento ?? m.valorLancamento ?? m.valorTotal);
-  const tipo = txt(m.tipo ?? m.tipoMovimento ?? m.tipoLancamento ?? m.origem);
-  const debito = /^(PG|D|S)/i.test(tipo ?? "") || m.debito === true || m.entradaSaida === "S";
-  const valor = valorBruto == null ? null : (valorBruto < 0 || !debito ? valorBruto : -valorBruto);
+  const tipo = txt(m.origemOperacao ?? m.tipo ?? m.tipoMovimento ?? m.tipoLancamento ?? m.origem);
+  // O Flow manda o valor sempre positivo e o sinal em "operacao" ("+" entrada, "-" saída), conferido em 10/12/2026.
+  const op = typeof m.operacao === "string" ? m.operacao.trim() : "";
+  const debito = op ? op === "-" : (/^(PG|D|S)/i.test(tipo ?? "") || m.debito === true || m.entradaSaida === "S");
+  const valor = valorBruto == null ? null : (debito ? -Math.abs(valorBruto) : Math.abs(valorBruto));
   return {
     flow_id: String(m.id),
     data: dataISO(m.data ?? m.dataMovimento ?? m.dataLancamento ?? m.dataBaixa ?? m.dataCompensacao),
