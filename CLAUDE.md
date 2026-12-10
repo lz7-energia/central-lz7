@@ -629,6 +629,10 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   que é secundário (gráficos/panoramas dos Recebíveis, filtros e "quanto para cada um" dos Valores, link do portal). Pedidos: "Para aceitar" em
   cartões no topo (`cartao-acao`), aviso de gestor parado, "Configurar ▾" (Tipos, Links). Valores a pagar: 3 números e lista agrupada Atrasados /
   Hoje / Próximos / Sem data prevista (`linha-grupo`). Recebíveis: 3 números ("sem previsão" virou detalhe do Vencido).
+- **Redesenho, passo 4** (10/12/2026): Notas a emitir com 3 números ("Concluídas no cronograma" virou detalhe do A emitir) e cartões no
+  celular; Frota com 3 números (`resumo-3`, lado a lado no celular), ficha do carro com abas Documentos / Manutenção / Multas / Abastecimento
+  (`abas-rolar`, rola para o lado no celular), registros em cartões e indicadores 2×2 (`resumo-4`); Arquivos em uma coluna no celular.
+  `.duas-colunas > * { min-width: 0 }` evita tabela larga estourando a página.
 - **Cada pessoa arruma os próprios cards** (áreas na Início, módulos em cada área): botão "Reorganizar" (arrastar ou setas),
   "Voltar ao padrão". Tabela `tela_ordem` (uma linha por pessoa, RLS só a própria), `lib/ordem.ts` (`aplicarOrdem`; módulo novo vai para o fim).
 - **Busca geral** (06/12/2026): lupa no topo da Administrativa → `/busca?q=` (clientes, projetos/pedidos de venda, protocolos do portal, placas,

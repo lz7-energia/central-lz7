@@ -62,7 +62,7 @@ export default async function Carro({ params }: { params: Promise<{ id: string }
 
       {alertas.length > 0 && <div className="frota-alertas" style={{ marginBottom: 16 }}>{alertas.map((a, i) => <span key={i} className={`validade v-${a.tipo}`}>{a.texto}</span>)}</div>}
 
-      <div className="resumo" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+      <div className="resumo resumo-4">
         <div className="indicador"><div className="rotulo">Motorista</div><div className="numero" style={{ fontSize: "1.1rem" }}>{c.motorista_colab_id ? nome(c.motorista_colab_id) : <span className="mudo">ninguém</span>}</div>
           {c.motorista_colab_id && <div className="detalhe"><a href="/colaboradores">ver na folha</a></div>}</div>
         <div className="indicador"><div className="rotulo">Km atual</div><div className="numero">{c.km_atual != null ? c.km_atual.toLocaleString("pt-BR") : "—"}</div><div className="detalhe">{c.km_atualizado_em ? `em ${dt(c.km_atualizado_em)}` : " "}</div></div>

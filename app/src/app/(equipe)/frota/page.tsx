@@ -33,13 +33,11 @@ export default async function Frota({ searchParams }: { searchParams: Promise<{ 
       <div className="cabecalho">
         <div>
           <h1>Frota</h1>
-          <p className="sub">Carros, motoristas, documentos, manutenção, multas e abastecimento. O motorista aparece na ficha dele no RH.</p>
         </div>
         <Link href="/frota/novo" className="botao">+ Carro</Link>
       </div>
-      <div className="resumo" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+      <div className="resumo resumo-3">
         <div className="indicador"><div className="rotulo">Carros em uso</div><div className="numero">{todos.filter((c) => c.ativo).length}</div></div>
-        <div className="indicador"><div className="rotulo">Sem motorista</div><div className="numero">{todos.filter((c) => c.ativo && !c.motorista_colab_id).length}</div></div>
         <div className="indicador"><div className="rotulo">Vencidos / atrasados</div><div className="numero" style={vencidos ? { color: "var(--perigo)" } : undefined}>{vencidos}</div></div>
         <div className="indicador"><div className="rotulo">Multas pendentes</div><div className="numero">{multas.filter((x) => x.situacao === "pendente").length}</div></div>
       </div>

@@ -149,11 +149,11 @@ export function Registros({ tipo, veiculoId, titulo, itens, campos, colunas, col
         </form>
       )}
       {itens.length === 0 ? <p className="mudo">{vazio}</p> : (
-        <div className="tabela-caixa"><table>
+        <div className="tabela-caixa cartoes-celular"><table>
           <thead><tr>{colunas.map((c) => <th key={c.rotulo}>{c.rotulo}</th>)}<th></th></tr></thead>
           <tbody>{itens.map((l) => (
             <tr key={l.id}>
-              {colunas.map((c) => <td key={c.rotulo}>{c.valor(l)}</td>)}
+              {colunas.map((c, i) => <td key={c.rotulo} data-r={c.rotulo} className={i === 0 ? "cc-titulo" : undefined}>{c.valor(l)}</td>)}
               <td className="acoes-linha">
                 <button className="link-acao" onClick={() => setEditando(l)}>Editar</button>
                 <button className="link-acao" disabled={pendente} onClick={() => apagar(l)}>Excluir</button>
@@ -174,6 +174,7 @@ const km = (v: Valor) => (v == null || v === "" ? "—" : `${Number(v).toLocaleS
 export function Secoes({ veiculoId, docs, manutencoes, multas, abastecimentos, colabs, hoje }: {
   veiculoId: string; docs: Linha[]; manutencoes: Linha[]; multas: Linha[]; abastecimentos: Linha[]; colabs: Colab[]; hoje: string;
 }) {
+  const [aba, setAba] = useState<"documento" | "manutencao" | "multa" | "abastecimento">("documento");
   const nome = (id: Valor) => (id ? colabs.find((c) => c.id === id)?.nome ?? "—" : "—");
   const venc = (l: Linha) => {
     if (!l.vencimento) return <span className="mudo">sem vencimento</span>;
@@ -181,8 +182,15 @@ export function Secoes({ veiculoId, docs, manutencoes, multas, abastecimentos, c
     const n = Math.round((Date.parse(v + "T12:00:00Z") - Date.parse(hoje + "T12:00:00Z")) / 86400000);
     return <span className={n < 0 ? "validade v-vencido" : n <= aviso ? "validade v-vencendo" : ""}>{dt(v)}{n < 0 ? " · vencido" : n <= aviso ? ` · ${n} dia${n === 1 ? "" : "s"}` : ""}</span>;
   };
+  const ABAS = [["documento", "Documentos", docs.length], ["manutencao", "Manutenção", manutencoes.length], ["multa", "Multas", multas.length], ["abastecimento", "Abastecimento", abastecimentos.length]] as const;
   return (
     <>
+      <div className="abas abas-rolar" style={{ marginBottom: 12 }}>
+        {ABAS.map(([k, r, n]) => (
+          <a key={k} href="#" className={aba === k ? "ativo" : ""} onClick={(e) => { e.preventDefault(); setAba(k); }}>{r}<span className="contador">{n}</span></a>
+        ))}
+      </div>
+      <div hidden={aba !== "documento"}>
       <Registros tipo="documento" veiculoId={veiculoId} titulo="Documentos e vencimentos" botao="+ Documento" colabs={colabs}
         vazio="Nenhum documento. Cadastre licenciamento, seguro e IPVA para receber o aviso no planner." itens={docs}
         campos={[
@@ -201,6 +209,8 @@ export function Secoes({ veiculoId, docs, manutencoes, multas, abastecimentos, c
             ? <a href={`/arquivos-abrir/${l.arquivo_id}`} target="_blank" rel="noopener noreferrer">Abrir</a>
             : <AnexarArquivo docId={String(l.id)} /> },
         ]} />
+      </div>
+      <div hidden={aba !== "manutencao"}>
       <Registros tipo="manutencao" veiculoId={veiculoId} titulo="Manutenção" botao="+ Manutenção" colabs={colabs}
         vazio="Nenhuma manutenção registrada." itens={manutencoes}
         campos={[
@@ -218,6 +228,8 @@ export function Secoes({ veiculoId, docs, manutencoes, multas, abastecimentos, c
           { rotulo: "Oficina", valor: (l) => l.oficina || "—" },
           { rotulo: "Valor", valor: (l) => brl(l.valor) },
         ]} />
+      </div>
+      <div hidden={aba !== "multa"}>
       <Registros tipo="multa" veiculoId={veiculoId} titulo="Multas" botao="+ Multa" colabs={colabs}
         vazio="Nenhuma multa." itens={multas}
         campos={[
@@ -242,6 +254,8 @@ export function Secoes({ veiculoId, docs, manutencoes, multas, abastecimentos, c
                   motivo: `Multa de trânsito de ${dt(l.data_infracao)}${l.descricao ? ` — ${l.descricao}` : ""}` })}`}>Descontar do motorista</a>
             : <span className="mudo">—</span> },
         ]} />
+      </div>
+      <div hidden={aba !== "abastecimento"}>
       <Registros tipo="abastecimento" veiculoId={veiculoId} titulo="Abastecimento" botao="+ Abastecimento" colabs={colabs}
         vazio="Nenhum abastecimento registrado." itens={abastecimentos}
         campos={[
@@ -260,6 +274,7 @@ export function Secoes({ veiculoId, docs, manutencoes, multas, abastecimentos, c
           { rotulo: "Motorista", valor: (l) => nome(l.colab_id) },
           { rotulo: "Posto", valor: (l) => l.posto || "—" },
         ]} />
+      </div>
     </>
   );
 }
