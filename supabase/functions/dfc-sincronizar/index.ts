@@ -1,4 +1,5 @@
 // Central LZ7 — DFC realizado: copia do Flow os títulos BAIXADOS do contas a pagar e a receber, com o rateio.
+// Também guarda os títulos do contas a pagar AINDA NÃO BAIXADOS em pagar_abertos (tela Contas a pagar, 09/12/2026).
 // SOMENTE LEITURA no Flow (só GET). Endereços confirmados em 23/11/2026 (explorador do DFC):
 //   pagars/?carregarValor&carregarFornecedor&carregarNatureza&carregarCentroCusto&carregarBanco  → lista (sem valor pago, juros, OS)
 //   pagars/{id}  → detalhe: valorpago, juros, multa, desconto, idOrdemServico, codigoProjeto, historicoEmissaoObservacao, rateios[]
@@ -95,6 +96,40 @@ export function linhaTitulo(tipo: "pagar" | "receber", l: any, d: any | null, ag
   };
 }
 
+/** Título do contas a pagar ainda não baixado (só a lista; o detalhe não é aberto). */
+export function linhaAberto(l: any, agora: string) {
+  return {
+    flow_id: String(l.id), numero: txt(l.numero), parcela: l.parcela ?? null,
+    vencimento: dataISO(l.dataVencimentoReal ?? l.dataVencimento), emissao: dataISO(l.dataEmissao),
+    valor: num(l.valor ?? l.valorBruto), fornecedor_id: l.fornecedor?.id != null ? String(l.fornecedor.id) : (l.idFornecedor != null ? String(l.idFornecedor) : null),
+    fornecedor: txt(l.fornecedor?.apelido ?? l.fornecedor?.nomeRazaoSocial), fornecedor_razao: txt(l.fornecedor?.nomeRazaoSocial),
+    descricao: txt(l.historicoEmissaoObservacao ?? l.historicoEmissao ?? l.historico),
+    natureza_id: l.natureza?.id ?? l.idNatureza ?? null, centro_id: l.centroCusto?.id ?? l.idCentroCusto ?? null,
+    banco: txt(l.banco?.apelido ?? l.banco?.nome), codigo_projeto: txt(l.codigoProjeto ?? l.obraProjeto),
+    bruto: l, sincronizado_em: agora,
+  };
+}
+
+/** Substitui a cópia dos abertos: grava os de agora e apaga os que saíram (pagos ou excluídos no Flow). Sem a tabela, só pula. */
+async function gravarAbertos(sb: any, linhas: any[]): Promise<boolean> {
+  const teste = await sb.from("pagar_abertos").select("flow_id").limit(1);
+  if (teste.error) return false;
+  await emLotes(linhas, (lote) => sb.from("pagar_abertos").upsert(lote, { onConflict: "flow_id" }));
+  const vivos = new Set(linhas.map((l) => l.flow_id));
+  const sair: string[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.from("pagar_abertos").select("flow_id").order("flow_id").range(de, de + 999);
+    if (error) throw new Error(error.message);
+    for (const r of data ?? []) if (!vivos.has(r.flow_id)) sair.push(r.flow_id);
+    if (!data || data.length < 1000) break;
+  }
+  for (let i = 0; i < sair.length; i += 200) {
+    const { error } = await sb.from("pagar_abertos").delete().in("flow_id", sair.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+  }
+  return true;
+}
+
 /** Movimento bancário do Flow (teste de 06/12/2026): campos com nomes alternativos, porque o formato ainda não foi visto. */
 export function linhaMovimento(m: any, agora: string) {
   const valorBruto = num(m.valor ?? m.valorMovimento ?? m.valorLancamento ?? m.valorTotal);
@@ -166,9 +201,12 @@ Deno.serve(async (req: Request) => {
     await emLotes(centros.map((c) => ({ id: c.id, codigo: txt(c.codigo), descricao: c.descricao ?? c.nome ?? `Centro ${c.id}`, sincronizado_em: agora })),
       (l) => sb.from("dfc_centros").upsert(l));
 
-    // 2) Listas (baixados)
+    // 2) Listas (baixados). Os não baixados do contas a pagar vão para pagar_abertos (tela Contas a pagar).
+    const todosPagar = await todos("pagars", "&carregarValor=true&carregarFornecedor=true&carregarNatureza=true&carregarCentroCusto=true&carregarBanco=true");
+    const abertos = todosPagar.filter((l) => !baixado("pagar", l) && l.baixado !== true && !l.cancelado && !l.excluido).map((l) => linhaAberto(l, agora));
+    const gravouAbertos = await gravarAbertos(sb, abertos);
     const listas = {
-      pagar: (await todos("pagars", "&carregarValor=true&carregarFornecedor=true&carregarNatureza=true&carregarCentroCusto=true&carregarBanco=true")).filter((l) => baixado("pagar", l)),
+      pagar: todosPagar.filter((l) => baixado("pagar", l)),
       receber: (await todos("recebers", "&carregarCliente=true&carregarNatureza=true&carregarCentroCusto=true&carregarBanco=true")).filter((l) => baixado("receber", l)),
     };
 
@@ -227,7 +265,7 @@ Deno.serve(async (req: Request) => {
       await emLotes(rateios, (lote) => sb.from("dfc_rateios").upsert(lote, { onConflict: "tipo,flow_id" }));
     }
 
-    const resumo = { pagar_baixados: listas.pagar.length, receber_baixados: listas.receber.length, gravados, detalhes_lidos: detalhes, faltam_detalhes: pendentes };
+    const resumo = { pagar_abertos: gravouAbertos ? abertos.length : "sem tabela (rode o SQL 055)", pagar_baixados: listas.pagar.length, receber_baixados: listas.receber.length, gravados, detalhes_lidos: detalhes, faltam_detalhes: pendentes };
     await sb.from("sincronizacoes").update({ terminada_em: new Date().toISOString(), registros: gravados, sucesso: true,
       erro: pendentes ? `Primeira carga em andamento: faltam ${pendentes} títulos (continua na próxima rodada)` : null }).eq("id", reg.id);
     return Response.json(resumo);
