@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { perfilAtual, urlDaFoto } from "@/lib/supabase/server";
+import { perfilAtual, supabaseUsuario, urlDaFoto } from "@/lib/supabase/server";
+import { Avisos } from "./Avisos";
 import { Avatar } from "@/components/Avatar";
 import { FormDados, FormFoto, FormSenha } from "./Formularios";
 
@@ -13,6 +14,11 @@ export default async function Perfil() {
   const perfil = await perfilAtual();
   if (!perfil) redirect("/entrar");
   const foto = urlDaFoto(perfil.foto_caminho);
+  const sb = await supabaseUsuario();
+  const [{ data: prefs }, { count: aparelhos }] = await Promise.all([
+    sb.from("avisos_prefs").select("email_diario, hora, sabado, push_diario, push_planner").eq("pessoa", perfil.id).maybeSingle(),
+    sb.from("push_inscricoes").select("id", { count: "exact", head: true }).eq("pessoa", perfil.id),
+  ]);
 
   return (
     <>
@@ -37,6 +43,11 @@ export default async function Perfil() {
         <section className="cartao">
           <h2>Trocar senha</h2>
           <FormSenha />
+        </section>
+        <section className="cartao" id="avisos">
+          <h2>Avisos</h2>
+          <Avisos email={perfil.email} aparelhos={aparelhos ?? 0}
+            inicial={prefs ?? { email_diario: false, hora: 7, sabado: false, push_diario: true, push_planner: true }} />
         </section>
       </div>
       {perfil.papel === "admin" && (

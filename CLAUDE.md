@@ -629,6 +629,13 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   valores a pagar hoje e dos títulos que vencem hoje; tarefas do planner atrasadas e de hoje (pelas mesmas regras `Regras.curOcc`; sem os
   acompanhamentos `soCentral`; com "↗ abrir" quando a tarefa tem `link`), pedidos sob minha responsabilidade com previsão hoje ou vencida,
   pedidos novos esperando aceite e previsões de pagamento combinadas para hoje (Recebíveis, abre a ficha do cliente).
+- **Avisos** (10/12/2026, migração `20261210000056_avisos.sql`; `/perfil#avisos`): cada pessoa escolhe (`avisos_prefs`, RLS só a própria)
+  resumo do dia por **e-mail** (Meu dia, na hora escolhida 5h–12h, seg–sex + sábado opcional; precisa do SMTP Titan na Vercel) e avisos no
+  **celular/computador** por web push (`push_inscricoes`; `public/sw.js`, `app/manifest.ts` = aplicativo instalável, ícones `public/icone-192|512.png`).
+  `lib/avisos.ts` (`rodarAvisos`, chamado pelo agendador do planner a cada 15 min): resumo uma vez por dia (`ultimo_resumo`, marcado antes de
+  mandar) e push dos `planner_avisos` novos (`push_em`). `meuDia(id, { cliente })` aceita o cliente de serviço. Chaves **VAPID_PUBLIC_KEY** e
+  **VAPID_PRIVATE_KEY** só na Vercel (a pública vai ao navegador por `/api/push/chave`); sem elas o push fica desligado e a tela avisa.
+  iPhone: só recebe com a Central instalada pela Tela de Início (iOS 16.4+). Inscrição recusada (404/410) é apagada.
 - Página `/perfil` (equipe e diretoria): foto (bucket público `fotos-perfil`, pasta = id da pessoa, reduzida no navegador),
   nome, cargo, telefone e troca de senha. Papel e e-mail só o administrador muda (`atualizar_meu_perfil`, `trocar_minha_foto`).
 

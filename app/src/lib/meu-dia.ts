@@ -16,8 +16,9 @@ export type ItemDia = {
 const br = (d: string) => d.split("-").reverse().join("/");
 
 /** soPlanner: na Central de Obras só entram as tarefas do planner (pedidos e recebíveis são da Administrativa). */
-export async function meuDia(pessoaId: string, { soPlanner = false } = {}): Promise<ItemDia[]> {
-  const sb = await supabaseUsuario();
+export async function meuDia(pessoaId: string, { soPlanner = false, cliente }: { soPlanner?: boolean; cliente?: Awaited<ReturnType<typeof supabaseUsuario>> } = {}): Promise<ItemDia[]> {
+  // cliente: o resumo diário por e-mail roda no agendador com a chave de serviço (sem sessão)
+  const sb = cliente ?? await supabaseUsuario();
   const hoje = todayS();
   const [estado, { data: pedidos }, { data: novos }, { data: previsoes }, { data: pet }, { data: fin }, { data: aPagar }, { data: vencemHoje }, { data: contas }] = await Promise.all([
     new DadosPlanner(pessoaId).estado().catch(() => null),

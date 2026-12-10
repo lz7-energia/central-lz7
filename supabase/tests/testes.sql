@@ -1593,3 +1593,23 @@ do $$ begin if exists (select 1 from public.pagar_abertos_v) then raise exceptio
 reset role;
 delete from public.pagar_anotacoes; delete from public.pagar_abertos;
 do $$ begin raise notice 'OK contas a pagar'; end $$;
+
+-- 54) Avisos: cada um só vê e grava as próprias preferências e inscrições
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+insert into public.avisos_prefs (pessoa, email_diario) values ('11111111-1111-1111-1111-111111111111', true);
+insert into public.push_inscricoes (pessoa, endpoint, p256dh, auth) values ('11111111-1111-1111-1111-111111111111', 'https://push.exemplo/1', 'x', 'y');
+do $$ begin
+  begin
+    insert into public.avisos_prefs (pessoa) values ('33333333-3333-3333-3333-333333333333');
+    raise exception 'gravou preferência de outra pessoa';
+  exception when insufficient_privilege or check_violation then null; when others then if sqlerrm like 'gravou%' then raise; end if;
+  end;
+end $$;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+do $$ begin
+  if exists (select 1 from public.push_inscricoes) or exists (select 1 from public.avisos_prefs) then raise exception 'viu de outra pessoa'; end if;
+end $$;
+reset role;
+delete from public.push_inscricoes; delete from public.avisos_prefs;
+do $$ begin raise notice 'OK avisos'; end $$;

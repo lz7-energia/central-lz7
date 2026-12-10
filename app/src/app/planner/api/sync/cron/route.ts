@@ -7,6 +7,7 @@ import { refletirNotasAEmitir } from "@/lib/notas-planner";
 import { refletirSaude } from "@/lib/saude-planner";
 import { refletirPedidos } from "@/lib/pedidos-planner";
 import { refletirObrigacoes } from "@/lib/obrigacoes-planner";
+import { rodarAvisos } from "@/lib/avisos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -25,6 +26,8 @@ export async function POST(req: NextRequest) {
   await refletirPedidos().catch(() => {});
   // obrigações fiscais: gera as guias do mês e põe "Pagar/Entregar" no planner do responsável
   await refletirObrigacoes().catch(() => {});
+  // avisos: resumo do dia (e-mail/celular) na hora de cada pessoa e avisos novos do planner por push
+  await rodarAvisos().catch(() => {});
   const sb = supabaseServico();
   const { data } = await sb.from("planner_sync_state").select("user_id, perfis(email, ativo)").eq("data->>enabled", "true");
   const resultados: Record<string, string> = {};
