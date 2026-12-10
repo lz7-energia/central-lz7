@@ -12,6 +12,7 @@
     "test:regras": "TZ=America/Sao_Paulo npx tsx testes/regras-planner.ts"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.2.8",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
     "jspdf": "2.5.1",

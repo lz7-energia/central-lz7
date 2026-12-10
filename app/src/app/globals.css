@@ -986,3 +986,127 @@ tr.pl-tot td { font-weight: 700; border-top: 2px solid #124735; }
 .qd-lista { margin: 0; padding-left: 18px; columns: 2; column-gap: 32px; font-size: 14px; }
 .qd-lista li { break-inside: avoid; padding: 2px 0; }
 @media (max-width: 700px) { .qd-lista { columns: 1; } }
+
+/* =====================================================================
+   Redesenho (10/12/2026, doc claude/central-lz7-redesign.md): visual calmo + navegação única.
+   Fundo claro, cartões sem borda, verde só no ativo/botão principal, fonte Inter.
+   ===================================================================== */
+:root {
+  --fundo: #f6f7f6;
+  --borda: #e7ebe9;
+  --sombra: 0 1px 2px rgba(16, 24, 20, 0.04), 0 2px 8px rgba(16, 24, 20, 0.04);
+  --raio: 12px;
+  --lateral: 236px;
+}
+body { font-family: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-feature-settings: "cv11", "ss01"; }
+h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; }
+.sub { font-size: 0.95rem; }
+.cartao, .tabela-caixa, .modulo, .cartao-area, .meu-dia, .atalho-planner { border-color: transparent; box-shadow: var(--sombra); }
+th { background: transparent; border-bottom-color: var(--borda); }
+.botao { border-radius: 10px; }
+.botao.secundario { border-color: var(--borda); }
+.abas { background: #eceeed; border-radius: 10px; }
+
+/* ---------- Moldura: menu lateral (computador) ---------- */
+.moldura { min-height: 100vh; }
+.moldura .pagina { margin-left: calc(var(--lateral) + max(0px, (100vw - var(--lateral) - 1280px) / 2)); margin-right: auto; }
+.ml-lateral {
+  position: fixed; inset: 0 auto 0 0; width: var(--lateral); background: #fff; border-right: 1px solid var(--borda);
+  display: flex; flex-direction: column; padding: 16px 12px; gap: 12px; z-index: 30; overflow-y: auto;
+}
+.ml-logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--texto); padding: 4px 8px; font-weight: 700; letter-spacing: -0.01em; }
+.ml-logo img { height: 30px; width: auto; background: var(--marca); padding: 6px 9px; border-radius: 9px; box-sizing: content-box; }
+.ml-logo span { font-size: 1.02rem; }
+.ml-busca { display: flex; align-items: center; gap: 8px; background: var(--fundo); border-radius: 10px; padding: 0 10px; color: var(--texto-2); }
+.ml-busca input[type="search"] { border: 0; background: transparent; padding: 9px 0; font-size: 0.9rem; outline: none; }
+.ml-busca:focus-within { box-shadow: 0 0 0 2px var(--marca); }
+.ml-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.ml-grupo { margin-top: 14px; display: flex; flex-direction: column; gap: 2px; }
+.ml-grupo-titulo { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #8a948f; padding: 0 10px 4px; }
+.ml-item {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; text-decoration: none;
+  color: var(--texto-2); font-weight: 500; font-size: 0.93rem;
+}
+.ml-item svg { flex: none; color: #8a948f; }
+.ml-item:hover { background: var(--fundo); color: var(--texto); }
+.ml-item.ativo { background: var(--marca-clara); color: var(--marca); font-weight: 600; }
+.ml-item.ativo svg { color: var(--marca); }
+.ml-rodape { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--borda); padding-top: 12px; }
+.ml-tarefa { font: inherit; font-weight: 600; font-size: 0.9rem; cursor: pointer; background: var(--marca); color: #fff; border: 0; border-radius: 10px; padding: 9px 12px; }
+.ml-tarefa:hover { background: var(--marca-escura); }
+.ml-pessoa { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 9px; text-decoration: none; color: var(--texto); font-weight: 500; }
+.ml-pessoa:hover, .ml-pessoa.ativo { background: var(--fundo); }
+.ml-sair { font: inherit; font-size: 0.85rem; background: none; border: 0; color: var(--texto-2); cursor: pointer; padding: 4px 10px; text-align: left; width: 100%; }
+.ml-sair:hover { color: var(--perigo); }
+.ml-topo, .ml-barra { display: none; }
+.ml-icone { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--texto-2); background: none; border: 0; cursor: pointer; text-decoration: none; }
+.ml-icone:hover { background: var(--fundo); }
+body.ml-travado { overflow: hidden; }
+
+/* ---------- Moldura: celular (topo fino + barra embaixo + "Mais") ---------- */
+@media (max-width: 900px) {
+  .ml-lateral { display: none; }
+  .moldura .pagina { margin: 0 auto; padding: 16px 14px 96px; }
+  .ml-topo {
+    display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 30;
+    height: 54px; padding: 0 10px 0 6px; background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--borda);
+  }
+  .ml-topo .ml-logo img { height: 24px; padding: 5px 8px; }
+  .ml-topo-acoes { display: flex; gap: 2px; align-items: center; }
+  .ml-barra {
+    display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; inset: auto 0 0 0; z-index: 30;
+    background: #fff; border-top: 1px solid var(--borda); padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+  }
+  .ml-barra-item {
+    display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; justify-content: center;
+    font: inherit; font-size: 0.72rem; font-weight: 500; color: var(--texto-2); text-decoration: none; background: none; border: 0; border-radius: 10px; cursor: pointer;
+  }
+  .ml-barra-item.ativo { color: var(--marca); font-weight: 600; }
+  .ml-folha-fundo { position: fixed; inset: 0; background: rgba(16, 24, 20, 0.35); z-index: 40; display: flex; align-items: flex-end; }
+  .ml-folha {
+    background: #fff; width: 100%; max-height: 85vh; overflow-y: auto; border-radius: 18px 18px 0 0;
+    padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px;
+  }
+  .ml-folha-cab { display: flex; justify-content: space-between; align-items: center; padding-left: 6px; }
+  .ml-folha .ml-item { padding: 12px 10px; font-size: 1rem; }
+  .botao, .botao.pequeno { min-height: 44px; }
+  h1 { font-size: 1.35rem; }
+}
+.central-obras { }
+
+/* ---------- Hoje (Início) ---------- */
+.hoje-cab { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 4px 0 20px; }
+.hoje-cab h1 { font-size: 1.8rem; margin: 0; }
+.hoje-cab .mudo { margin: 0 0 2px; font-size: 0.9rem; }
+.hoje-lista { background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 6px 0; margin-bottom: 28px; }
+.hoje-lista h2 { font-size: 1rem; margin: 10px 18px 6px; display: flex; gap: 10px; align-items: baseline; }
+.hoje-lista h2 .mudo { font-weight: 500; font-size: 0.85rem; }
+.hoje-item { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--borda); text-decoration: none; color: var(--texto); }
+.hoje-item:hover { background: #fafbfa; }
+.hoje-ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--marca); flex: none; }
+.hoje-item.atrasado .hoje-ponto { background: var(--perigo); }
+.hoje-item.aviso .hoje-ponto { background: #d29a1f; }
+.hoje-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hoje-texto strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.hoje-texto span { color: var(--texto-2); font-size: 0.85rem; }
+.hoje-item.atrasado .hoje-texto span { color: var(--perigo); }
+.hoje-hora { font-variant-numeric: tabular-nums; color: var(--marca); font-weight: 600; font-size: 0.85rem; flex: none; }
+.hoje-acao { flex: none; font-size: 0.85rem; font-weight: 600; color: var(--marca); padding: 6px 12px; border-radius: 9px; background: var(--marca-clara); }
+.hoje-vazio { padding: 28px 18px; text-align: center; color: var(--texto-2); border-top: 1px solid var(--borda); }
+.hoje-vazio strong { display: block; color: var(--marca); font-size: 1.05rem; margin-bottom: 2px; }
+.hoje-mais { display: block; padding: 10px 18px; border-top: 1px solid var(--borda); font-size: 0.88rem; }
+.hoje-areas-tit { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #8a948f; margin: 0 0 10px; }
+.hoje-areas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.hoje-areas .cartao-area { min-height: 0; padding: 16px; gap: 4px; border-radius: 14px; }
+.hoje-areas .ca-icone { width: 38px; height: 38px; border-radius: 10px; margin-bottom: 4px; }
+.hoje-areas .ca-nome { font-size: 1.02rem; }
+.hoje-areas .ca-numeros { padding-top: 4px; font-size: 0.84rem; }
+.hoje-areas .ca-ir { top: 16px; right: 16px; font-size: 1rem; }
+.hoje-areas .ca-ok { color: var(--texto-2); font-size: 0.84rem; }
+@media (max-width: 1100px) { .hoje-areas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) {
+  .hoje-cab h1 { font-size: 1.45rem; }
+  .hoje-item { padding: 12px 14px; }
+  .hoje-acao { display: none; }
+  .hoje-areas { gap: 10px; }
+}
