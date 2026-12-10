@@ -280,6 +280,9 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
 - **Navegação** (10/12/2026, pedido do usuário): linha "quem" (Todos / cada diretor) e abas "o quê": Todos = Visão geral · Ano · Diretores;
   diretor = Mês (`?diretor=`) · Em haver do ano (`aba=emhaver`) · Valores fixos (`aba=fixos`: pró-labore fixo por empresa e descontos fixos).
   O Mês só mostra os valores (link "Mudar os valores fixos").
+- **Nada desconta sozinho** (10/12/2026, migração `20261210000058_prolabore_sem_desconto_automatico.sql`, pedido do usuário): a view
+  `pl_lancamentos` só separa `fora` (Distribuição entre os sócios); natureza Pró-labore e INSS/IRPF/IRRF viraram `gasto` (lista "para marcar").
+  Os grupos `pago`/`imposto` ficaram no código só para meses antigos; "Já pago"/"Falta pagar" e INSS somem da conta quando zerados.
 - Marcar (`pl_marcar`, `pl_marcas`): a decisão vira sugestão para a natureza (`pl_sugestoes`, menos "Salários, encargos…"), "Aceitar as sugestões"
   em lote. Fechar mês (`pl_fechar_mes`) exige nada pendente e trava bônus e marcas (gatilhos); "Reabrir" destrava.
 - Tela: cards por diretor (em haver em destaque), comparar diretores, em haver mês a mês, ficha do mês, aba Ano (planilha CSV),

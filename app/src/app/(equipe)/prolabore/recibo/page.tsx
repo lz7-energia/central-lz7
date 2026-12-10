@@ -46,8 +46,10 @@ export default async function Recibo({ searchParams }: { searchParams: Promise<{
       <h2>Resumo</h2>
       <table className="pl-rec"><tbody>
         <tr><td>A receber no mês</td><td className="num"><b>{brl(c.aReceber)}</b></td></tr>
+        {c.totalPago !== 0 && <>
         <tr><td>Já pago pelo Flow</td><td className="num">{brl(c.totalPago)}</td></tr>
         <tr className="tot"><td>{c.faltaPagar < 0 ? "Pago a mais" : "Falta pagar"}</td><td className="num">{brl(Math.abs(c.faltaPagar))}</td></tr>
+        </>}
       </tbody></table>
       {eh.combinado > 0 && <><h2>Em haver de {eh.ano}</h2><table className="pl-rec"><tbody>
         <tr><td className="mudo">Empresa</td><td className="num mudo">Combinado</td><td className="num mudo">Retirado</td><td className="num mudo">Ainda pode tirar</td></tr>
