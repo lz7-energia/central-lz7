@@ -9,7 +9,7 @@ import { barraCentral } from "@/lib/barra-central";
 // Página própria com o CSS e o JS da plataforma Comissões LZ7 (sem mudar regras, cálculos nem recibos), fora do layout
 // da Central. As bibliotecas vêm de /colab-app/vendor (mesmas versões do CDN original) e o adaptador
 // /com-app/central-com.js liga ao Supabase (tabela com_docs).
-const VERSAO = "5";
+const VERSAO = "6";
 const json = (x: unknown) => JSON.stringify(x).replace(/</g, "\\u003c");
 
 const barra = barraCentral("Comissões", { href: "/area/rh", rotulo: "RH" },
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
     token: t.token, tokenExp: t.exp, podeEditar: true, usuario: { id: p.id, nome: p.nome },
   };
   const html = `<!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-visual="com">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -37,11 +37,12 @@ export async function GET(req: Request) {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/com-app/comissoes.css?v=${VERSAO}">
+<link rel="stylesheet" href="/visual.css?v=2">
 <style>.voltar-central{display:block;margin:10px 14px 0;padding:6px 10px;border:1px solid var(--linha);border-radius:8px;color:var(--tinta-2);text-decoration:none;font-weight:600;font-size:12.5px;text-align:center}
 .voltar-central:hover{color:var(--acento);border-color:var(--acento)}
 .conferir-folha{margin-top:6px;font-weight:500}
 .voltar-central:not(.conferir-folha){display:none}
-.lateral{height:calc(100vh - 52px)}</style>
+@media (min-width:901px){.lateral{height:calc(100vh - 56px)}}</style>
 ${barra.css}
 </head>
 <body>

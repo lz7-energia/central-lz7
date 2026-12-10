@@ -27,7 +27,7 @@ export async function GET(req: Request) {
     token: t.token, tokenExp: t.exp, podeEditar: p.podeEditar, usuario: { id: p.id, nome: p.nome },
   };
   const html = `<!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-visual="fin">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -37,6 +37,7 @@ export async function GET(req: Request) {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Public+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/fin-app/financiamento.css?v=${VERSAO}">
+<link rel="stylesheet" href="/visual.css?v=2">
 <style>[hidden]{display:none!important}body{margin:0}
 .voltar-central{margin-left:auto;color:var(--muted);text-decoration:none;font-weight:600;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--surface)}
 .voltar-central:hover{color:var(--accent);border-color:var(--accent)}</style>

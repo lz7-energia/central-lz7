@@ -622,8 +622,7 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   "+ Nova tarefa", pessoa e Sair no rodapé); no celular (≤900 px) topo fino (logo, busca, foto) + barra embaixo (Hoje, Pedidos, Recebíveis,
   Planner, Mais → folha com o menu inteiro). Visual: fundo `#f6f7f6`, cartões sem borda, fonte Inter (`@fontsource-variable/inter`), bloco
   "Redesenho" no fim do `globals.css`. Início = **Hoje**: "Precisa de você hoje" (avisos do planner + Meu dia, com botão por item; vazio =
-  "Tudo em dia ✓") e as áreas pequenas sem zeros. Páginas próprias (folha, comissões, conciliação, financiamento, planner, cronograma) seguem
-  com a barra delas (passo 6 do plano).
+  "Tudo em dia ✓") e as áreas pequenas sem zeros. Páginas próprias: ver passo 6.
 - **Redesenho, passo 3** (10/12/2026): classe `cartoes-celular` na caixa da tabela + `data-r="<rótulo>"` em cada `td` (`cc-titulo`, `cc-valor`,
   ações na última célula) = no celular cada linha vira cartão (Pedidos, Valores a pagar, Recebíveis, Contas a pagar). `details.ver-mais` esconde o
   que é secundário (gráficos/panoramas dos Recebíveis, filtros e "quanto para cada um" dos Valores, link do portal). Pedidos: "Para aceitar" em
@@ -637,6 +636,12 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   "Por natureza" recolhidos (`details.ver-mais`), lançamentos em cartões no celular. PIS e COFINS: 3 números (PIS a pagar, COFINS a pagar,
   A decidir), os outros cards em "Mais números" e abas Apuração / Conferência com o Flow / Escritório / Histórico (`?aba=`). Vagas: barra do
   funil (`vaga-barra`, só etapas com gente) e legenda; bônus em cartões. `resumo-dinheiro`: no celular 2 + 1 (valores em reais não cabem em 3).
+- **Redesenho, passo 6** (10/12/2026): páginas próprias (folha, comissões, conciliação, financiamento, planner, cronograma) com
+  `<html data-visual="colab|com|conc|fin|planner|obras">` e `public/visual.css` carregado depois do CSS original: só variáveis de cor
+  (fundo `#f6f7f6`, verde `#124735`), fonte Inter (`public/fonts/`, latin e latin-ext) e cantos; cores com significado (extrato × Flow,
+  faixas, quadrantes, equipes), o tema escuro da conciliação e os temas pastel/escuro do planner não mudam. Barra da Central branca
+  (`lib/barra-central.ts`, 56 px) e cabeçalho da folha branco. Correção junto: nas Comissões a altura fixa da lateral só vale acima de 900 px
+  (no celular o menu ocupava a tela inteira).
 - **Cada pessoa arruma os próprios cards** (áreas na Início, módulos em cada área): botão "Reorganizar" (arrastar ou setas),
   "Voltar ao padrão". Tabela `tela_ordem` (uma linha por pessoa, RLS só a própria), `lib/ordem.ts` (`aplicarOrdem`; módulo novo vai para o fim).
 - **Busca geral** (06/12/2026): lupa no topo da Administrativa → `/busca?q=` (clientes, projetos/pedidos de venda, protocolos do portal, placas,

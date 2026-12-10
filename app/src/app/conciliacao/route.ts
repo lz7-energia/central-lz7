@@ -25,7 +25,7 @@ export async function GET(req: Request) {
     token: t.token, tokenExp: t.exp, podeEditar: p.podeEditar, usuario: { id: p.id, nome: p.nome },
   };
   const html = `<!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-visual="conc">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -34,6 +34,7 @@ export async function GET(req: Request) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/conc-app/conciliacao.css?v=${VERSAO}">
+<link rel="stylesheet" href="/visual.css?v=2">
 ${barra.css}
 </head>
 <body>

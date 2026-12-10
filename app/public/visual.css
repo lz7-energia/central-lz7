@@ -1,0 +1,65 @@
+/* Redesenho, passo 6 (10/12/2026): visual da Central nas páginas próprias (folha, comissões, conciliação, financiamento,
+   planner, cronograma). Só cores, fonte e botões: nenhuma regra, texto ou tela muda. Cada página marca <html data-visual="…">
+   e carrega este arquivo depois do CSS original (html[data-visual] vence o :root do original). Cores com significado
+   (extrato × Flow, faixas de atraso, quadrantes do planner, equipes) ficam como estão. */
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url(/fonts/inter-latin-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url(/fonts/inter-latin-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+html[data-visual] body { font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+
+/* Folha (Controle de Colaboradores) */
+html[data-visual="colab"] {
+  --bg: #f6f7f6; --line: #e6e9e7; --ink: #1c2421; --muted: #5c6762; --accent: #124735; --accent-soft: #e4efe9; --brand: #124735;
+  --f-display: "Inter", system-ui, sans-serif; --f-body: "Inter", system-ui, sans-serif;
+}
+
+/* Comissões (já quase no padrão) */
+html[data-visual="com"] { --fundo: #f6f7f6; --acento: #124735; --linha: #e6e9e7; --raio: 8px; }
+
+/* Conciliação: só o tema claro; o escuro do original fica como está */
+@media (prefers-color-scheme: light) {
+  html[data-visual="conc"]:not([data-theme="dark"]) {
+    --bg: #f6f7f6; --line: #e1e5e3; --line-soft: #ebeeec; --fg: #1c2421; --muted: #5c6762;
+    --accent: #124735; --accent-soft: #e4efe9; --r: 8px;
+    --f-display: "Inter", system-ui, sans-serif; --f-body: "Inter", system-ui, sans-serif;
+  }
+}
+html[data-visual="conc"][data-theme="light"] {
+  --bg: #f6f7f6; --line: #e1e5e3; --line-soft: #ebeeec; --fg: #1c2421; --muted: #5c6762;
+  --accent: #124735; --accent-soft: #e4efe9; --r: 8px;
+  --f-display: "Inter", system-ui, sans-serif; --f-body: "Inter", system-ui, sans-serif;
+}
+
+/* Financiamento e confirmação (faixas --b1…--b5 ficam) */
+html[data-visual="fin"] {
+  --bg: #f6f7f6; --sunk: #eef1ef; --line: #e1e5e3; --fg: #1c2421; --muted: #5c6762; --accent: #124735; --accent-soft: #e4efe9;
+  --f-display: "Inter", system-ui, sans-serif; --f-body: "Inter", system-ui, sans-serif;
+}
+html[data-visual="fin"] button, html[data-visual="fin"] .btn { border-radius: 8px; }
+
+/* Planner: só o tema "normal" (pastel e escuro são escolha da pessoa); quadrantes não mudam */
+html[data-visual="planner"][data-theme="normal"] { --bg: #f6f7f6; --text: #1c2421; --muted: #5c6762; --border: #e6e9e7; --accent: #124735; }
+
+
+/* Cronograma de obras (cores das equipes e das faixas de prazo ficam) */
+html[data-visual="obras"] {
+  --bg: #f6f7f6; --surface2: #eef1ef; --line: #e1e5e3; --ink: #1c2421; --muted: #5c6762; --accent: #124735; --accent-soft: #e4efe9;
+  --fd: "Inter", system-ui, sans-serif; --fb: "Inter", system-ui, sans-serif;
+}
+
+/* Folha: cabeçalho branco como a barra da Central (as abas continuam as mesmas) */
+html[data-visual="colab"] .top { --brand: #ffffff; --brand-ink: #1c2421; --brand-sub: #5c6762; background: #fff; color: #1c2421; border-bottom: 1px solid #e6e9e7; }
+html[data-visual="colab"] body::before { background: #fff; }
+html[data-visual="colab"] .brand { color: #1c2421; }
+html[data-visual="colab"] .brand .logo-img { height: 22px; background: #124735; padding: 5px 8px; border-radius: 8px; box-sizing: content-box; }
+html[data-visual="colab"] .brand .mod { border-left-color: #e6e9e7; color: #5c6762; font-weight: 500; }
+html[data-visual="colab"] .tab { color: #5c6762; }
+html[data-visual="colab"] .tab:hover { color: #124735; background: #f1f4f2; }
+html[data-visual="colab"] .tab[aria-selected="true"] { background: #f6f7f6; color: #124735; }
+html[data-visual="colab"] .topbtn { border-color: #dfe4e1; color: #1c2421; }
+html[data-visual="colab"] .topbtn:hover { background: #f1f4f2; }
+

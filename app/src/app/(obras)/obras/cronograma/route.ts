@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     token: t.token, tokenExp: t.exp, podeEditar: p.podeEditar, area: p.area, admin: p.papel === "admin", podePagamento: ["obras", "equipe", "admin"].includes(String(p.papel)), usuario: { id: p.id, nome: p.nome }, perfis: perfis ?? [],
   };
   const html = `<!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-visual="obras">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -32,6 +32,7 @@ export async function GET(req: Request) {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/obras-app/cronograma.css?v=${VERSAO}">
+<link rel="stylesheet" href="/visual.css?v=2">
 </head>
 <body>
 <div class="app solo">
