@@ -53,7 +53,8 @@ não é `obras` (equipe, admin, diretoria); `eh_obras()` = qualquer perfil ativo
   (= `cliente.id` do pedido), `numeroNota`, `serieNota`, `chaveDanfe`, `dataEmissao`, `dataCancelamento`, `homologacao`,
   `entradaSaida`, `situacaoDocumento`, `idsPedidosVenda[]` (geralmente vazio), `valorTotalNotaFiscal`. `linkDanfe`/`linkDanfeXml` vêm vazios na lista.
 - `/clientes/`: cadastro de clientes (`id` = `idCliente` dos títulos e notas, `nomeRazaoSocial`, `apelido`, `cnpjCpf`…). A sincronização usa como fonte final de nome/apelido.
-- `/pagars/` existe (não usado ainda). `/nfes` responde 405 a GET. **Download de XML/PDF da NF-e ainda não mapeado** (testar `documentosSaida/{id}`).
+- `/pagars/`: usado pelo DFC e pelas Contas a pagar. `/nfes` responde 405 a GET. XML/PDF da NF-e emitida: a `fiscal-sincronizar` guarda os campos `link*`
+  do detalhe `documentosSaida/{id}` em `fiscal_notas.extras.links` e baixa o XML quando houver link (09/12/2026; confirmar com dados reais quais vêm).
 - `developers.everflow.io` é outra empresa (marketing), não é este ERP.
 
 Sincronização: Edge Function `flow-sincronizar` (no central-teste publicada com o nome automático `hyper-function`; só GET no Flow) copia os dados para o banco da central a cada
@@ -470,6 +471,10 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   (~110 s, até 400 downloads) em vez de 35 XMLs, faz as saídas antes das recebidas e grava a nota sem XML como pendente ("XML ainda não
   baixado") em vez de pular. Causa de novembro incompleto: o `agendar-fiscal.sql` nunca tinha sido rodado (só rodava no clique).
   Tabelas e pendentes ordenam por data, número, nome e valor.
+- **Nota na Central** (09/12/2026, sem migração): `/fiscal/nota/[id]` = espelho imprimível montado do XML guardado (`lib/nfe-xml.ts`, `lerNfe`:
+  emitente, destinatário, itens, totais, chave, protocolo), "Baixar XML" (`/fiscal/nota/[id]/xml`, de `fiscal_xml`) e "Abrir DANFE do Flow" quando
+  `extras.links.danfe` existir. A `fiscal-sincronizar` lê os `link*` do detalhe de cada NF-e emitida (as já classificadas abrem o detalhe uma vez,
+  até 30 por rodada, `extras.links_lidos`) e das NFS-e; precisa republicar a função. O detalhe da nota no PIS e COFINS e a busca geral levam ao espelho.
 - **Conferência com o escritório:** a equipe envia os PDFs (relação de entradas/saídas de PIS e COFINS, memória de cálculo, DARF);
   `lib/fiscal-escritorio.ts` lê o texto (unpdf) → `fiscal_escritorio_notas` / `fiscal_escritorio_apuracao` (`fiscal_importar_escritorio`).
   `conferir()` (`lib/fiscal.ts`) lista as diferenças nota a nota; "Seguir o escritório" = `fiscal_marcar_credito(ids, credito, 'escritorio')`.
