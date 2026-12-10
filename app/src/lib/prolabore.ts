@@ -2,7 +2,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { todasAsLinhas } from "@/lib/paginar";
-import type { Bonus, DadosPL, DescFixo, Diretor, EmHaverValor, Lanc, Mes, Movimento } from "@/lib/prolabore-comum";
+import type { Bonus, DadosPL, Vigencia, DescFixo, Diretor, EmHaverValor, Lanc, Mes, Movimento } from "@/lib/prolabore-comum";
 export * from "@/lib/prolabore-comum";
 
 const fotoUrl = (c: string | null | undefined) => (c ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/fotos-perfil/${c}` : null);
@@ -12,7 +12,7 @@ export async function carregarProlabore(sb: SupabaseClient, ate: string): Promis
     sb.from("pl_diretores").select("*").order("ordem"),
     sb.from("perfis").select("id, nome, foto_caminho, papel, ativo"),
     sb.from("arq_empresas").select("id, nome, cor").order("nome"),
-    sb.from("pl_valores").select("*"),
+    sb.from("pl_valores_vig").select("diretor_id, empresa_id, desde, valor, criado_em").order("desde"),
     sb.from("pl_meses").select("*"),
     sb.from("pl_bonus").select("*").order("criado_em"),
     sb.from("pl_descontos_fixos").select("*").order("criado_em"),
@@ -29,7 +29,7 @@ export async function carregarProlabore(sb: SupabaseClient, ate: string): Promis
   return {
     diretores, pessoasDiretoria,
     empresas: (empresas.data ?? []) as { id: string; nome: string; cor: string | null }[],
-    valores: (valores.data ?? []) as { diretor_id: string; empresa_id: string; valor: number }[],
+    valores: ((valores.data ?? []) as Vigencia[]).map((v) => ({ ...v, valor: Number(v.valor) })),
     meses: (meses.data ?? []) as Mes[], bonus: (bonus.data ?? []) as Bonus[], fixos: (fixos.data ?? []) as DescFixo[],
     lanc: lanc.data,
     movimentos: ((movs.data ?? []) as Movimento[]).map((m) => ({ ...m, valor: Number(m.valor) })),

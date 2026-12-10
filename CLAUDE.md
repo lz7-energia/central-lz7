@@ -274,6 +274,12 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   (diretor, ano, empresa, valor combinado; editável na tela) − retiradas do ano (`pl_movimentos` tipo `retirada`, com `empresa_id`, lançadas em
   "Registrar retirada"; créditos avulsos `credito` somam ao combinado). Disponível por empresa e total (`emHaverDoDiretor`). Ex.: combinaram R$ 30 mil
   a mais em 2026; quem não tirou ainda tem os 30 mil. A conta do mês é à parte: a receber − pago pelo Flow (natureza Pró-labore) = falta pagar.
+- **Valores fixos com "vale a partir de"** (10/12/2026, migração `20261210000057_prolabore_valores_vigencia.sql`): `pl_valores_vig` (diretor,
+  empresa, desde AAAA-MM, valor); o mês usa o último valor com `desde <= mês` (`valoresDoMes`; no banco `pl_valores_do_mes`, usado pelo
+  `pl_fechar_mes` para o retrato). `pl_valores` ficou só como registro antigo (copiado com desde = 2026-12). Valor 0 = para de tirar pela empresa.
+- **Navegação** (10/12/2026, pedido do usuário): linha "quem" (Todos / cada diretor) e abas "o quê": Todos = Visão geral · Ano · Diretores;
+  diretor = Mês (`?diretor=`) · Em haver do ano (`aba=emhaver`) · Valores fixos (`aba=fixos`: pró-labore fixo por empresa e descontos fixos).
+  O Mês só mostra os valores (link "Mudar os valores fixos").
 - Marcar (`pl_marcar`, `pl_marcas`): a decisão vira sugestão para a natureza (`pl_sugestoes`, menos "Salários, encargos…"), "Aceitar as sugestões"
   em lote. Fechar mês (`pl_fechar_mes`) exige nada pendente e trava bônus e marcas (gatilhos); "Reabrir" destrava.
 - Tela: cards por diretor (em haver em destaque), comparar diretores, em haver mês a mês, ficha do mês, aba Ano (planilha CSV),
