@@ -54,7 +54,7 @@ export default async function Busca({ searchParams }: { searchParams: Promise<{ 
     grupos.push({ nome: "Notas fiscais (PIS e COFINS)", itens: lista(notas).map((n) => ({
       titulo: `NF ${s(n.numero)} · ${s(n.origem) === "recebida" ? s(n.emitente_nome) : s(n.dest_nome)}`,
       detalhe: `${s(n.origem) === "recebida" ? "recebida" : "emitida"}${n.data_emissao ? ` em ${s(n.data_emissao).split("-").reverse().join("/")}` : ""}`,
-      href: `/fiscal?mes=${s(n.data_emissao).slice(0, 7)}` })) });
+      href: `/fiscal/nota/${s(n.id)}` })) });
     grupos.push({ nome: "Documentos da empresa", itens: lista(docs).map((d) => ({
       titulo: s(d.titulo), detalhe: [s(d.arquivo_nome), d.validade ? `vale até ${s(d.validade).split("-").reverse().join("/")}` : ""].filter(Boolean).join(" · "),
       href: `/arquivos-abrir/${s(d.id)}` })) });

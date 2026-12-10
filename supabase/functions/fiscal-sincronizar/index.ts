@@ -44,6 +44,15 @@ export type Lido = {
   tpEmis: string | null; refNFe: string | null;
 };
 
+/** Links de arquivo num documento do Flow: { danfe, xml, outros } (só endereços http). */
+export function linksDe(d: any): { danfe: string | null; xml: string | null; outros: Record<string, string> } {
+  const outros: Record<string, string> = {};
+  for (const [k, v] of Object.entries(d ?? {})) if (/^link/i.test(k) && typeof v === "string" && /^https?:\/\//.test(v)) outros[k] = v;
+  const xml = Object.entries(outros).find(([k]) => /xml/i.test(k))?.[1] ?? null;
+  const danfe = Object.entries(outros).find(([k]) => /danfe|pdf/i.test(k) && !/xml/i.test(k))?.[1] ?? null;
+  return { danfe, xml, outros };
+}
+
 export function lerXml(original: string): Lido {
   const xml = semNs(original || "");
   const vazio: Lido = { tipo: "desconhecido", numero: null, emissao: null, emitCnpj: null, emitNome: null, destCnpj: null, destNome: null,
@@ -266,7 +275,7 @@ if (typeof (globalThis as any).Deno !== "undefined") {
       // O Supabase devolve no máximo 1000 linhas por consulta: lê em páginas.
       const atuais: any[] = [];
       for (let de = 0; ; de += 1000) {
-        const { data, error } = await sb.from("fiscal_notas").select("id, origem, flow_id, status, decisao, numero, categoria, emitente_cnpj, dest_nome, credito, credito_origem, credito_em").order("id").range(de, de + 999);
+        const { data, error } = await sb.from("fiscal_notas").select("id, origem, flow_id, status, decisao, numero, categoria, emitente_cnpj, dest_nome, credito, credito_origem, credito_em, extras").order("id").range(de, de + 999);
         if (error) throw new Error(`ler notas: ${error.message}`);
         atuais.push(...(data ?? []));
         if ((data ?? []).length < 1000) break;
@@ -283,6 +292,18 @@ if (typeof (globalThis as any).Deno !== "undefined") {
       const temXml = new Set((xmls ?? []).map((x: any) => `${x.origem}|${x.flow_id}`));
       const log = async (nota_id: number | null, numero: string | null, texto: string) => { await sb.from("fiscal_log").insert({ nota_id, numero, texto }); };
 
+      // Links de arquivo que o Flow devolve no detalhe (linkDanfe, linkDanfeXml, linkDownloadXml, linkPdf…): guarda e baixa o XML.
+      let linksRelidos = 0;
+      const guardarXmlDoLink = async (origem: string, flowId: string, url: string | null) => {
+        if (!url || temXml.has(`${origem}|${flowId}`)) return;
+        try {
+          const r = await fetch(url);
+          if (!r.ok) return;
+          const xml = await r.text();
+          if (!xml.trim().startsWith("<")) return;
+          await sb.from("fiscal_xml").upsert({ origem, flow_id: flowId, xml }); temXml.add(`${origem}|${flowId}`); resumo.xmlBaixados++;
+        } catch (e) { resumo.avisos.push(`XML ${origem} ${flowId}: ${(e as Error).message}`); }
+      };
       const salvar = async (origem: string, flowId: string, linha: any, cls: Classificada) => {
         const ant: any = porChave.get(`${origem}|${flowId}`);
         // Decisão manual vale enquanto o documento continuar sem dados para classificar sozinho.
@@ -441,6 +462,14 @@ if (typeof (globalThis as any).Deno !== "undefined") {
         } else { // já classificada: não muda a classificação; só completa o destinatário se faltava
           const nome = nomeDest(d);
           if (nome && !ant.dest_nome) { await sb.from("fiscal_notas").update({ dest_nome: nome }).eq("id", ant.id); ant.dest_nome = nome; }
+          // XML/DANFE da nota (09/12/2026): notas antigas abrem o detalhe uma vez só para pegar os links (até 30 por rodada)
+          if (!temXml.has(`saida_produto|${id}`) && !ant.extras?.links_lidos && !semTempo() && linksRelidos < 30) {
+            linksRelidos++; downloads++;
+            const dl = await flow(`v1/documentosSaida/${id}`).catch(() => null);
+            const links = linksDe(dl);
+            await guardarXmlDoLink("saida_produto", id, links.xml);
+            await sb.from("fiscal_notas").update({ extras: { ...(ant.extras ?? {}), links, links_lidos: true } }).eq("id", ant.id);
+          }
           continue;
         }
         const v = det ?? d;
@@ -455,8 +484,9 @@ if (typeof (globalThis as any).Deno !== "undefined") {
           dest_cnpj: soDigitos(v.cliente?.cnpjCpf ?? v.destinatarioRemetente?.cnpjCpf ?? null), dest_nome: nomeDest(v) ?? nomeDest(d),
           cfops, valor_produtos: num(v.valorTotalProdutos), valor_total: valor,
           pis_xml: pisInf, cofins_xml: cofinsInf, icms_xml: icmsInf, ipi_xml: ipiInf, xml_completo: !!det,
-          extras: { entradaSaida: d.entradaSaida, situacaoDocumento: d.situacaoDocumento, serie: d.serieNota },
+          extras: { entradaSaida: d.entradaSaida, situacaoDocumento: d.situacaoDocumento, serie: d.serieNota, links: linksDe(det), links_lidos: !!det },
         };
+        if (det) await guardarXmlDoLink("saida_produto", id, linksDe(det).xml);
         await salvar("saida_produto", id, linha, classificarEmitidaProduto(d.entradaSaida, cfops, valor, pisInf, cofinsInf, icmsInf, ipiInf)); resumo.saidaProdutos++;
       }
       resumo.camposDetalheSaida = [...camposDetalhe].filter((k) => /valor|pis|cofins|icms|ipi|cfop/i.test(k)).sort();
@@ -491,7 +521,7 @@ if (typeof (globalThis as any).Deno !== "undefined") {
           emitente_cnpj: soDigitos(n.cnpjEmpresaEmissora) ?? "41466492000192", emitente_nome: "LZ7 ENERGIA LTDA",
           dest_cnpj: soDigitos(n.cliente?.cnpjCpf ?? null), dest_nome: n.cliente?.nomeRazaoSocial ?? null, descricao: x.descricao,
           valor_servicos: valor, valor_total: valor, pis_xml: num(n.servicoValorPis) ?? x.vPIS, cofins_xml: num(n.servicoValorCofins) ?? x.vCOFINS, iss_xml: iss,
-          xml_completo: !!xml, extras: { aliquotaIss: n.servicoAliquotaIss, issRetido: n.servicoIssRetidoFonte, codigoServico: n.codigoServico ?? null },
+          xml_completo: !!xml, extras: { aliquotaIss: n.servicoAliquotaIss, issRetido: n.servicoIssRetidoFonte, codigoServico: n.codigoServico ?? null, links: linksDe(n) },
         };
         await salvar("saida_servico", id, linha, classificarEmitidaServico(valor, linha.pis_xml, linha.cofins_xml, iss)); resumo.saidaServicos++;
       }

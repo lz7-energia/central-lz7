@@ -59,7 +59,7 @@ function Detalhe({ n }: { n: Nota }) {
     <div className="fis-detalhe">
       {n.motivo && <p className={`fis-motivo ${n.status}`}>{n.motivo}</p>}
       <dl>
-        <div><dt>Documento</dt><dd>{nomeTipo[n.tipo_doc] ?? n.tipo_doc} nº {n.numero}{n.xml_completo ? "" : " · sem XML completo"}</dd></div>
+        <div><dt>Documento</dt><dd>{nomeTipo[n.tipo_doc] ?? n.tipo_doc} nº {n.numero}{n.xml_completo ? "" : " · sem XML completo"}<br /><a href={`/fiscal/nota/${n.id}`}>Abrir a nota (espelho, XML{n.extras && (n.extras as { links?: { danfe?: string } }).links?.danfe ? ", DANFE" : ""}) →</a></dd></div>
         <div><dt>Emissão</dt><dd>{dataBr(n.data_emissao)}</dd></div>
         <div><dt>Emitente</dt><dd>{ni(n.emitente_nome)}<br /><span className="mudo">{ni(n.emitente_cnpj)}</span></dd></div>
         <div><dt>Destinatário</dt><dd>{ni(n.dest_nome)}<br /><span className="mudo">{ni(n.dest_cnpj)}</span></dd></div>
