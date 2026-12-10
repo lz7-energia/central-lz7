@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { perfilAtual } from "@/lib/supabase/server";
-import { Topo } from "@/components/Topo";
+import { Moldura } from "@/components/Moldura";
 import { veAdm } from "@/lib/centrais";
 
 export default async function LayoutEquipe({ children }: { children: React.ReactNode }) {
@@ -11,9 +11,6 @@ export default async function LayoutEquipe({ children }: { children: React.React
   // A diretoria só tem acesso aos recebíveis.
 
   return (
-    <>
-      <Topo perfil={perfil} />
-      <main className="pagina">{children}</main>
-    </>
+    <Moldura perfil={perfil}>{children}</Moldura>
   );
 }

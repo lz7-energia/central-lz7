@@ -617,6 +617,13 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
 
 - Cor da marca `#124735` (verde do logo); logo branco em `app/public/logo-lz7-branco.png`, ícone do site em `app/src/app/icon.png`.
 - Cada área e cada módulo tem ícone próprio (`lib/areas.tsx`: `IconeArea`, `IconeModulo`).
+- **Redesenho, passo 1 e 2** (10/12/2026, doc `claude/central-lz7-redesign.md`): `components/Moldura.tsx` + `MolduraNav.tsx` no lugar do topo verde
+  (Topo/Nav apagados) nos layouts `(equipe)`, `(gestao)`, `(conta)` e `(obras)`: menu lateral no computador (Hoje · Áreas · Ferramentas, busca,
+  "+ Nova tarefa", pessoa e Sair no rodapé); no celular (≤900 px) topo fino (logo, busca, foto) + barra embaixo (Hoje, Pedidos, Recebíveis,
+  Planner, Mais → folha com o menu inteiro). Visual: fundo `#f6f7f6`, cartões sem borda, fonte Inter (`@fontsource-variable/inter`), bloco
+  "Redesenho" no fim do `globals.css`. Início = **Hoje**: "Precisa de você hoje" (avisos do planner + Meu dia, com botão por item; vazio =
+  "Tudo em dia ✓") e as áreas pequenas sem zeros. Páginas próprias (folha, comissões, conciliação, financiamento, planner, cronograma) seguem
+  com a barra delas (passo 6 do plano).
 - **Cada pessoa arruma os próprios cards** (áreas na Início, módulos em cada área): botão "Reorganizar" (arrastar ou setas),
   "Voltar ao padrão". Tabela `tela_ordem` (uma linha por pessoa, RLS só a própria), `lib/ordem.ts` (`aplicarOrdem`; módulo novo vai para o fim).
 - **Busca geral** (06/12/2026): lupa no topo da Administrativa → `/busca?q=` (clientes, projetos/pedidos de venda, protocolos do portal, placas,
