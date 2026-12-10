@@ -24,7 +24,7 @@ export async function GET(req: Request) {
     token: t.token, tokenExp: t.exp, usuario: { id: p.id, nome: p.nome, email: p.email },
   };
   const html = `<!DOCTYPE html>
-<html lang="pt-BR" data-theme="light">
+<html lang="pt-BR" data-visual="colab" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -35,6 +35,7 @@ export async function GET(req: Request) {
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/colab-app/plataforma.css?v=${VERSAO}">
 <link rel="stylesheet" href="/colab-app/central-tema.css?v=${VERSAO}">
+<link rel="stylesheet" href="/visual.css?v=2">
 <style>[hidden]{display:none!important}</style>
 </head>
 <body>

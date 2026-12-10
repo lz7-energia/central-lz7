@@ -9,7 +9,7 @@ import { barraCentral } from "@/lib/barra-central";
 const barra = barraCentral("Planner", { href: "/inicio", rotulo: "Início" });
 const VERSAO = "3";
 const HTML = `<!DOCTYPE html>
-<html lang="pt-BR" data-theme="normal">
+<html lang="pt-BR" data-visual="planner" data-theme="normal">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,6 +18,7 @@ const HTML = `<!DOCTYPE html>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/planner-app/planner.css?v=${VERSAO}">
+<link rel="stylesheet" href="/visual.css?v=2">
 ${barra.css}
 </head>
 <body>
