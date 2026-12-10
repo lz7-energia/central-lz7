@@ -19,7 +19,7 @@ const br = (d: string) => d.split("-").reverse().join("/");
 export async function meuDia(pessoaId: string, { soPlanner = false } = {}): Promise<ItemDia[]> {
   const sb = await supabaseUsuario();
   const hoje = todayS();
-  const [estado, { data: pedidos }, { data: novos }, { data: previsoes }, { data: pet }, { data: fin }, { data: aPagar }, { data: vencemHoje }] = await Promise.all([
+  const [estado, { data: pedidos }, { data: novos }, { data: previsoes }, { data: pet }, { data: fin }, { data: aPagar }, { data: vencemHoje }, { data: contas }] = await Promise.all([
     new DadosPlanner(pessoaId).estado().catch(() => null),
     soPlanner ? { data: [] } : sb.from("pedidos").select("id, protocolo, prazo, status, tipos_pedido(nome)").eq("responsavel_id", pessoaId).in("status", STATUS_ABERTOS).lte("prazo", hoje).order("prazo"),
     soPlanner ? { data: [] } : sb.from("pedidos").select("id", { count: "exact", head: false }).eq("status", "aberto").limit(50),
@@ -28,6 +28,7 @@ export async function meuDia(pessoaId: string, { soPlanner = false } = {}): Prom
     soPlanner ? { data: null } : sb.from("setores").select("planner_pessoas, planner_todos").eq("id", "financeiro").maybeSingle(),
     soPlanner ? { data: [] } : sb.from("pedidos_valores").select("valor, prazo").is("pago_em", null).is("folha_comp", null).not("status", "in", "(recusado,cancelado,aguardando_aprovacao)").lte("prazo", hoje).limit(500),
     soPlanner ? { data: [] } : sb.from("recebiveis").select("valor_aberto").eq("estado", "a_vencer").eq("vencimento", hoje).limit(500),
+    soPlanner ? { data: [] } : sb.from("pagar_abertos_v").select("valor, vencimento").lte("vencimento", hoje).eq("agendado", false).limit(1000),
   ]);
   // Quem cuida do Financeiro (pessoas do planner do setor; se não houver, toda a equipe) vê o resumo do que pagar e receber hoje
   const pessoasFin = (fin?.planner_pessoas ?? []) as string[];
@@ -66,6 +67,12 @@ export async function meuDia(pessoaId: string, { soPlanner = false } = {}): Prom
     itens.push({ tipo: "pagar", titulo: `${aPagar.length} valor${aPagar.length === 1 ? "" : "es"} a pagar hoje (pedidos do portal)`,
       detalhe: `${reais(aPagar.reduce((t, v) => t + Number(v.valor || 0), 0))}${atras ? ` · ${atras} atrasado${atras === 1 ? "" : "s"}` : ""}`,
       atrasado: atras > 0, href: "/pedidos/valores" });
+  }
+  if (doFinanceiro && contas?.length) {
+    const atras = contas.filter((v) => v.vencimento < hoje).length;
+    itens.push({ tipo: "pagar", titulo: `${contas.length} conta${contas.length === 1 ? "" : "s"} do Flow para pagar hoje, sem agendar`,
+      detalhe: `${reais(contas.reduce((t, v) => t + Number(v.valor || 0), 0))}${atras ? ` · ${atras} vencida${atras === 1 ? "" : "s"}` : ""}`,
+      atrasado: atras > 0, href: atras ? "/pagar?aba=vencidos" : "/pagar?aba=hoje" });
   }
   if (doFinanceiro && vencemHoje?.length) {
     itens.push({ tipo: "receber", titulo: `${vencemHoje.length} título${vencemHoje.length === 1 ? "" : "s"} a receber vence${vencemHoje.length === 1 ? "" : "m"} hoje`,

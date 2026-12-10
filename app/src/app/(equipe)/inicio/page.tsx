@@ -53,6 +53,11 @@ export default async function Inicio() {
                     <span className={resumo.pagarHoje.qtd ? "destaque" : ""} title="Pedidos do portal com valor a pagar até hoje">
                       <strong>{brl(resumo.pagarHoje.valor)}</strong> a pagar hoje ({resumo.pagarHoje.qtd})
                     </span>
+                    {resumo.contasHoje.qtd > 0 && (
+                      <span className="destaque" title="Contas a pagar do Flow que vencem hoje">
+                        <strong>{brl(resumo.contasHoje.valor)}</strong> de contas do Flow vencem hoje ({resumo.contasHoje.qtd})
+                      </span>
+                    )}
                   </>
                 )}
                 {a.id === "fiscal" && (

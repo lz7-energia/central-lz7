@@ -1578,3 +1578,18 @@ do $$ begin if exists (select 1 from public.fis_guias) then raise exception 'obr
 reset role;
 delete from public.fis_guias; update public.fis_obrigacoes set ativo = false;
 do $$ begin raise notice 'OK obrigações fiscais'; end $$;
+
+-- 53) Contas a pagar em aberto: equipe lê e anota, obras não vê
+insert into public.pagar_abertos (flow_id, vencimento, valor, fornecedor) values ('pg-teste', current_date, 150.00, 'Fornecedor Teste');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+insert into public.pagar_anotacoes (flow_id, agendado, observacao) values ('pg-teste', true, 'agendado no Sicoob');
+do $$ begin
+  if not (select agendado from public.pagar_abertos_v where flow_id = 'pg-teste') then raise exception 'anotação'; end if;
+  if (select anotado_por from public.pagar_abertos_v where flow_id = 'pg-teste') is null then raise exception 'carimbo'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', false);
+do $$ begin if exists (select 1 from public.pagar_abertos_v) then raise exception 'obras viu'; end if; end $$;
+reset role;
+delete from public.pagar_anotacoes; delete from public.pagar_abertos;
+do $$ begin raise notice 'OK contas a pagar'; end $$;

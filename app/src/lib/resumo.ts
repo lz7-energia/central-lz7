@@ -12,11 +12,12 @@ const somar = (l: { v: number | string | null }[] | null): Soma => ({ qtd: l?.le
 export async function resumoDasAreas() {
   const sb = await supabaseUsuario();
   const hoje = hojeSP();
-  const [{ data: pedidos }, { count: prontos }, { data: receber }, { data: pagar }] = await Promise.all([
+  const [{ data: pedidos }, { count: prontos }, { data: receber }, { data: pagar }, { data: contas }] = await Promise.all([
     sb.from("pedidos").select("setor_id, prazo").in("status", STATUS_ABERTOS),
     sb.from("notas_a_emitir").select("chave", { count: "exact", head: true }),
     sb.from("recebiveis").select("v:valor_aberto").eq("estado", "a_vencer").eq("vencimento", hoje).limit(1000),
     sb.from("pedidos_valores").select("v:valor").is("pago_em", null).is("folha_comp", null).not("status", "in", "(recusado,cancelado,aguardando_aprovacao)").lte("prazo", hoje).limit(1000),
+    sb.from("pagar_abertos").select("v:valor").eq("vencimento", hoje).limit(1000),
   ]);
   const setores: Record<string, ResumoSetor> = {};
   for (const p of pedidos ?? []) {
@@ -24,7 +25,7 @@ export async function resumoDasAreas() {
     s.abertos++;
     if (p.prazo && p.prazo < hoje) s.atrasados++;
   }
-  return { setores, prontosFaturar: prontos ?? 0, receberHoje: somar(receber), pagarHoje: somar(pagar) };
+  return { setores, prontosFaturar: prontos ?? 0, receberHoje: somar(receber), pagarHoje: somar(pagar), contasHoje: somar(contas) };
 }
 
 /** Bom dia / Boa tarde / Boa noite pelo horário de Brasília. */

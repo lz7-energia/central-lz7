@@ -22,6 +22,7 @@ export const AREAS: Area[] = [
     descricao: "Boletos, recebimentos e caixa",
     modulos: [
       { nome: "Pedidos do Financeiro", icone: "pedidos", descricao: "Pagamentos, reembolsos, adiantamentos e tarefas", href: "/pedidos?setor=financeiro" },
+      { nome: "Contas a pagar", icone: "caixa", descricao: "Contas do Flow em aberto: vencidas, de hoje e dos próximos dias", href: "/pagar" },
       { nome: "Valores a pagar", icone: "caixa", descricao: "Pedidos com valor: a pagar, pagos e quanto para cada um", href: "/pedidos/valores" },
       { nome: "Conta de colaboradores", icone: "equipe", descricao: "Descontos na folha do mês seguinte, com motivo no recibo", href: "/conta-colaboradores" },
       { nome: "Recebíveis e inadimplência", icone: "recebiveis", descricao: "Vencidos, previsões e motivos, do Flow", href: "/recebiveis" },

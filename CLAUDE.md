@@ -249,6 +249,15 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   "Validação de <mês>: diferente do Flow". Outubro/2026 entrou por um SQL à parte (nomes de clientes/fornecedores; não vai ao repositório),
   com a grafia de grupo/natureza unificada pela mais usada. Novembro ainda vem do Flow.
 
+### Contas a pagar (Financeiro, `/pagar`)
+
+- 09/12/2026, migração `20261209000055_contas_a_pagar.sql`. A `dfc-sincronizar` (que já lê a lista inteira de `pagars/`) grava os títulos
+  **não baixados** em `pagar_abertos` (só da lista: vencimento, valor, fornecedor, natureza, centro, banco, descrição; `bruto` = item da lista)
+  e apaga os que saíram (pagos/excluídos no Flow); sem a tabela, pula. Precisa republicar a função (no teste, `super-function`).
+- Anotações só da Central em `pagar_anotacoes` (agendado no banco, observação, quem/quando). View `pagar_abertos_v` (com natureza/centro).
+- Tela: cards Vencidas / Hoje / 7 dias / 30 dias, abas, busca, "Só as que faltam agendar", subtotal por dia. Card do Financeiro na Início
+  mostra as contas do Flow que vencem hoje; Meu dia (quem cuida do Financeiro) mostra as de hoje e vencidas ainda não agendadas.
+
 ### Pró-labore da diretoria (Financeiro, `/prolabore`)
 
 - 07/12/2026, migração `20261207000048_prolabore.sql`; desenho no doc `claude/central-lz7-prolabore-diretoria.md` do projeto ADM.
