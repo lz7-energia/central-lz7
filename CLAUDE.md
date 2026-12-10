@@ -624,6 +624,11 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   "Redesenho" no fim do `globals.css`. Início = **Hoje**: "Precisa de você hoje" (avisos do planner + Meu dia, com botão por item; vazio =
   "Tudo em dia ✓") e as áreas pequenas sem zeros. Páginas próprias (folha, comissões, conciliação, financiamento, planner, cronograma) seguem
   com a barra delas (passo 6 do plano).
+- **Redesenho, passo 3** (10/12/2026): classe `cartoes-celular` na caixa da tabela + `data-r="<rótulo>"` em cada `td` (`cc-titulo`, `cc-valor`,
+  ações na última célula) = no celular cada linha vira cartão (Pedidos, Valores a pagar, Recebíveis, Contas a pagar). `details.ver-mais` esconde o
+  que é secundário (gráficos/panoramas dos Recebíveis, filtros e "quanto para cada um" dos Valores, link do portal). Pedidos: "Para aceitar" em
+  cartões no topo (`cartao-acao`), aviso de gestor parado, "Configurar ▾" (Tipos, Links). Valores a pagar: 3 números e lista agrupada Atrasados /
+  Hoje / Próximos / Sem data prevista (`linha-grupo`). Recebíveis: 3 números ("sem previsão" virou detalhe do Vencido).
 - **Cada pessoa arruma os próprios cards** (áreas na Início, módulos em cada área): botão "Reorganizar" (arrastar ou setas),
   "Voltar ao padrão". Tabela `tela_ordem` (uma linha por pessoa, RLS só a própria), `lib/ordem.ts` (`aplicarOrdem`; módulo novo vai para o fim).
 - **Busca geral** (06/12/2026): lupa no topo da Administrativa → `/busca?q=` (clientes, projetos/pedidos de venda, protocolos do portal, placas,

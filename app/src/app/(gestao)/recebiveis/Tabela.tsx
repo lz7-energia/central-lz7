@@ -179,12 +179,7 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
         <div className={`indicador${vencidos.length ? " destaque" : ""}`}>
           <div className="rotulo">Vencido</div>
           <div className="numero" style={vencidos.length ? { color: "var(--perigo)" } : undefined}>{moeda(soma(vencidos, "valor_aberto"))}</div>
-          <div className="detalhe">{vencidos.length} título{vencidos.length === 1 ? "" : "s"}</div>
-        </div>
-        <div className="indicador">
-          <div className="rotulo">Vencidos sem previsão</div>
-          <div className="numero">{vencidos.filter((t) => !t.previsao).length}</div>
-          <div className="detalhe">precisam de contato</div>
+          <div className="detalhe">{vencidos.length} título{vencidos.length === 1 ? "" : "s"}{vencidos.some((t) => !t.previsao) ? ` · ${vencidos.filter((t) => !t.previsao).length} sem previsão` : ""}</div>
         </div>
         <div className="indicador">
           <div className="rotulo">Vence nos próximos 30 dias</div>
@@ -198,6 +193,8 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
         </div>
       </div>
 
+      {aba !== "excluidos" && <details className="ver-mais" open={!!(grupo || faixa || situacao || balde || baldeFuturo) || undefined}>
+        <summary>{aba === "vencidos" ? "Ver panorama dos vencidos" : aba === "a_vencer" ? "Ver previsão de recebimentos" : aba === "recebidos" ? "Ver gráfico de recebimentos" : "Ver panorama"}</summary>
       {aba === "a_vencer" && (
         <PanoramaAVencer todos={aVencer} titulos={aVencerDoPeriodo} periodo={periodoFuturo} hoje={hoje} balde={baldeFuturo} setBalde={setBaldeFuturo} intervalo={{ de: deFut, ate: ateFut }} />
       )}
@@ -217,6 +214,7 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
         setSituacao={(s) => { setSituacao(s); if (aba !== "vencidos") trocarAba("vencidos"); }}
         limpar={() => { setGrupo(null); setFaixa(null); setSituacao(null); }}
       />}
+      </details>}
 
       <div className="filtros">
         <div className="abas">
@@ -296,7 +294,7 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
         </div>
       )}
 
-      <div className="tabela-caixa tabela-rolagem" style={pendente ? { opacity: 0.6 } : undefined}>
+      <div className="tabela-caixa tabela-rolagem cartoes-celular" style={pendente ? { opacity: 0.6 } : undefined}>
         <table>
           <thead>
             <tr>
@@ -325,10 +323,10 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
             {lista.map((t) => (
               <Fragment key={t.flow_id}>
                 <tr>
-                  <td><NomeCliente t={t} />{t.financiamento && (aba === "vencidos" || aba === "a_vencer") && <div><span className="etiqueta cinza" title="Fora da régua de cobrança">Pago por financiamento</span></div>}</td>
-                  {aba !== "vencidos" && <td>{fmtData(t.vencimento)}</td>}
+                  <td className="cc-titulo"><NomeCliente t={t} />{t.financiamento && (aba === "vencidos" || aba === "a_vencer") && <div><span className="etiqueta cinza" title="Fora da régua de cobrança">Pago por financiamento</span></div>}</td>
+                  {aba !== "vencidos" && <td data-r="Vencimento">{fmtData(t.vencimento)}</td>}
                   {aba === "vencidos" && (
-                    <td style={{ whiteSpace: "nowrap" }}>
+                    <td data-r="Atraso" style={{ whiteSpace: "nowrap" }}>
                       <span className="atrasado">{t.dias_atraso} dia{t.dias_atraso === 1 ? "" : "s"}</span>
                       <div className="pequeno mudo">venceu {fmtData(t.vencimento)}</div>
                       <div className={`pequeno ${t.previsao ? (t.previsao < hoje ? "atrasado" : "") : "mudo"}`}>
@@ -337,14 +335,14 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
                     </td>
                   )}
                   {aba === "a_vencer" && (
-                    <td className="mudo">{t.vencimento ? (diasEntre(hoje, t.vencimento) === 0
+                    <td data-r="Vence em" className="mudo">{t.vencimento ? (diasEntre(hoje, t.vencimento) === 0
                       ? <span className="etiqueta lembrar" title="Vence hoje: lembre o cliente">🔔 Vence hoje · lembrar o cliente</span>
                       : `${diasEntre(hoje, t.vencimento)} dia${diasEntre(hoje, t.vencimento) === 1 ? "" : "s"}`) : "—"}</td>
                   )}
-                  <td>{moeda(aba === "recebidos" ? t.valor_recebido : aba === "excluidos" ? t.valor : t.valor_aberto)}</td>
-                  {aba === "recebidos" && <td>{fmtData(t.recebido_em)}</td>}
+                  <td data-r={aba === "recebidos" ? "Recebido" : "Em aberto"} className="cc-valor">{moeda(aba === "recebidos" ? t.valor_recebido : aba === "excluidos" ? t.valor : t.valor_aberto)}</td>
+                  {aba === "recebidos" && <td data-r="Recebido em">{fmtData(t.recebido_em)}</td>}
                   {aba === "vencidos" && (
-                    <td className="col-motivo">
+                    <td data-r="Cobrança" className="col-motivo">
                       <span className={`etiqueta ${GRUPOS[grupoDe(t)].etiqueta}`}>{rotuloDe(t.cobranca_situacao)}</span>
                       {t.motivo
                         ? <div className="motivo-cel" title={t.motivo} onClick={(e) => e.currentTarget.classList.toggle("aberto")}>{t.motivo}</div>
@@ -353,7 +351,7 @@ export function Tabela({ titulos, historico, situacoes, podeEditar, hoje, abaIni
                     </td>
                   )}
                   {aba === "vencidos" && (
-                    <td style={{ whiteSpace: "nowrap" }}>
+                    <td data-r="Última interação" style={{ whiteSpace: "nowrap" }}>
                       <CelulaInteracao i={interacoes[t.flow_id]} dias={diasSem(t)} naPeticao={t.flow_id in peticao.lista} />
                       {podeEditar && diasSem(t) !== 0 && (
                         <div><button className="link-acao" onClick={() => rapido(() => marcarVisto([t.flow_id]))} title="Registra que o título foi visto hoje, sem mudar a anotação">✓ Visto hoje</button></div>

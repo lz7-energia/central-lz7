@@ -43,30 +43,30 @@ export function Tabela({ contas, hoje }: { contas: Conta[]; hoje: string }) {
       </div>
       {erro && <p className="erro">{erro}</p>}
       {!lista.length ? <p className="mudo">Nenhuma conta aqui.</p> : (
-        <div className="tabela-caixa">
+        <div className="tabela-caixa cartoes-celular">
           <table>
             <thead><tr><th>Vence</th><th>Fornecedor</th><th>Descrição</th><th>Natureza · centro</th><th className="num">Valor</th><th>Agendado</th><th>Observação</th></tr></thead>
             <tbody>
               {dias.map(([d, cs]) => [
                 dias.length > 1 && (
-                  <tr key={"d" + d} style={{ background: "#f6f8f7" }}>
+                  <tr key={"d" + d} className="linha-grupo">
                     <td colSpan={4}><strong>{br(d || null)}</strong>{d && d < hoje && <span className="etiqueta vermelho" style={{ marginLeft: 8 }}>vencida</span>}{d === hoje && <span className="etiqueta amarelo" style={{ marginLeft: 8 }}>hoje</span>}</td>
                     <td className="num"><strong>{brl(cs.reduce((t, c) => t + Number(c.valor || 0), 0))}</strong></td><td colSpan={2} className="pequeno mudo">{cs.length} conta(s)</td>
                   </tr>
                 ),
                 ...cs.map((c) => (
                   <tr key={c.flow_id} style={{ opacity: c.agendado ? 0.6 : 1 }}>
-                    <td style={{ whiteSpace: "nowrap" }}>{br(c.vencimento)}{c.parcela ? <div className="pequeno mudo">parcela {c.parcela}</div> : null}</td>
-                    <td><strong>{c.fornecedor}</strong>{c.fornecedor_razao && c.fornecedor_razao !== c.fornecedor && <div className="pequeno mudo">{c.fornecedor_razao}</div>}</td>
-                    <td className="pequeno">{c.descricao ?? "—"}{c.codigo_projeto && <div className="mudo">{c.codigo_projeto}</div>}</td>
-                    <td className="pequeno">{c.natureza ?? "—"}{c.centro && <div className="mudo">{c.centro}</div>}</td>
-                    <td className="num" style={{ whiteSpace: "nowrap" }}><strong>{brl(Number(c.valor || 0))}</strong>{c.banco && <div className="pequeno mudo">{c.banco}</div>}</td>
-                    <td>
+                    <td data-r="Vence" style={{ whiteSpace: "nowrap" }}>{br(c.vencimento)}{c.parcela ? <div className="pequeno mudo">parcela {c.parcela}</div> : null}</td>
+                    <td className="cc-titulo"><strong>{c.fornecedor}</strong>{c.fornecedor_razao && c.fornecedor_razao !== c.fornecedor && <div className="pequeno mudo">{c.fornecedor_razao}</div>}</td>
+                    <td data-r="Descrição" className="pequeno">{c.descricao ?? "—"}{c.codigo_projeto && <div className="mudo">{c.codigo_projeto}</div>}</td>
+                    <td data-r="Natureza · centro" className="pequeno">{c.natureza ?? "—"}{c.centro && <div className="mudo">{c.centro}</div>}</td>
+                    <td data-r="Valor" className="num cc-valor" style={{ whiteSpace: "nowrap" }}><strong>{brl(Number(c.valor || 0))}</strong>{c.banco && <div className="pequeno mudo">{c.banco}</div>}</td>
+                    <td data-r="Agendado">
                       <label style={{ display: "flex", gap: 6, alignItems: "center" }} title={c.anotado_por ? `por ${c.anotado_por}` : ""}>
                         <input type="checkbox" checked={c.agendado} disabled={pend} onChange={(e) => salvar(c, e.target.checked, c.observacao ?? "")} />{c.agendado ? "Sim" : "Não"}
                       </label>
                     </td>
-                    <td>
+                    <td data-r="Observação">
                       <input className="campo" style={{ minWidth: 150 }} defaultValue={c.observacao ?? ""} disabled={pend}
                         onBlur={(e) => { if (e.target.value !== (c.observacao ?? "")) salvar(c, c.agendado, e.target.value); }} />
                     </td>
