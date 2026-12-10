@@ -1433,7 +1433,7 @@ do $$ declare d uuid; begin
   exception when insufficient_privilege then null; end;
   begin perform public.pl_marcar(array['x'], true); raise exception 'equipe marcou'; exception when insufficient_privilege then null; end;
   if (select count(*) from public.pl_lancamentos where diretor_id = d) <> 6 then raise exception 'lançamentos: %', (select count(*) from public.pl_lancamentos where diretor_id = d); end if;
-  if (select grupo from public.pl_lancamentos where titulo_id = 'PL1') <> 'pago' or (select grupo from public.pl_lancamentos where titulo_id = 'PL4') <> 'imposto'
+  if (select grupo from public.pl_lancamentos where titulo_id = 'PL1') <> 'gasto' or (select grupo from public.pl_lancamentos where titulo_id = 'PL4') <> 'gasto'
      or (select grupo from public.pl_lancamentos where titulo_id = 'PL5') <> 'fora' or (select grupo from public.pl_lancamentos where titulo_id = 'PL2') <> 'gasto'
     then raise exception 'classificação errada'; end if;
 end $$;
@@ -1451,6 +1451,8 @@ do $$ declare d uuid; c2 text; c3 text; c6 text; begin
   if public.pl_marcar(array[c2], true) <> 1 then raise exception 'marcar'; end if;
   if (select sugestao from public.pl_lancamentos where chave = c6) is not true then raise exception 'sugestão não veio'; end if;
   perform public.pl_marcar(array[c3], false);
+  -- pró-labore e INSS também ficam para marcar (nada desconta sozinho, 10/12/2026)
+  perform public.pl_marcar(array(select chave from public.pl_lancamentos where diretor_id = d and comp = '2031-01' and grupo = 'gasto' and marcado is null), true);
   if (select descontar from public.pl_sugestoes where diretor_id = d and natureza_id = 802) is not false then raise exception 'sugestão não atualizou'; end if;
   perform public.pl_fechar_mes(d, '2031-01', true);
   if (select valores->>'energia' from public.pl_meses where diretor_id = d and comp = '2031-01') <> '2000.00' and

@@ -110,7 +110,7 @@ export function TelaProlabore(p: Props) {
                   <div className="pl-card-mes">
                     <span>Pró-labore de {nomeMes(p.mes, true)}</span>
                     <b>{brl(c.aReceber)}</b>
-                    <span className="pequeno mudo">{c.faltaPagar > 0.004 ? `falta pagar ${brl(c.faltaPagar)}` : c.aReceber > 0 ? "pago" : c.prolabore === 0 ? "sem valor fixo cadastrado" : ""}</span>
+                    <span className="pequeno mudo">{c.prolabore === 0 ? "sem valor fixo cadastrado" : c.pendentes.length ? "a receber, com títulos para marcar" : "a receber"}</span>
                   </div>
                 )}
                 <span className="pl-rotulo">Em haver {ano} · ainda pode tirar</span>
@@ -373,12 +373,14 @@ function MesBloco(p: Props & { diretor: Diretor; nome: string }) {
           <h3 style={{ marginTop: 0 }}>Conta do mês</h3>
           <div className="pl-r"><span>Pró-labore</span><b>{brl(c.prolabore)}</b></div>
           <div className="pl-r"><span>+ Bônus</span><b className="pos">{brl(c.totalBonus)}</b></div>
-          <div className="pl-r"><span>− Gastos descontados</span><b className="neg">{brl(c.totalGastos)}</b></div>
+          <div className="pl-r"><span>− Descontados do Flow</span><b className="neg">{brl(c.totalGastos)}</b></div>
           <div className="pl-r"><span>− Descontos fixos</span><b className="neg">{brl(c.totalFixos)}</b></div>
-          <div className="pl-r"><span>− INSS / IRPF (Flow)</span><b className="neg">{brl(c.totalImpostos)}</b></div>
+          {c.totalImpostos !== 0 && <div className="pl-r"><span>− INSS / IRPF (Flow)</span><b className="neg">{brl(c.totalImpostos)}</b></div>}
           <div className="pl-r destaque"><span>A receber</span><b>{brl(c.aReceber)}</b></div>
+          {c.totalPago !== 0 && <>
           <div className="pl-r"><span>− Já pago (Flow)</span><b>{brl(c.totalPago)}</b></div>
           <div className={`pl-r total${c.faltaPagar < -0.004 ? " neg" : ""}`}><span>{c.faltaPagar < -0.004 ? "Pago a mais" : "Falta pagar"}</span><b>{brl(Math.abs(c.faltaPagar))}</b></div>
+          </>}
         </aside>
       </div>
 
@@ -427,7 +429,8 @@ function TitulosFlow({ c, pode, pend, rodar, nome }: { c: ContaMes; pode: boolea
     <>
       <h3>Títulos do Flow no mês <span className="contador">{todos.length}</span></h3>
       <p className="pequeno mudo" style={{ marginTop: 0 }}>
-        Gastos do centro de custo de {nome} no Flow. Escolha em cada um se <b>desconta</b> dele ou <b>não desconta</b> (despesa da empresa).
+        Tudo o que saiu no centro de custo de {nome} no Flow, inclusive o próprio pró-labore e o INSS/IRPF: nada desconta sozinho.
+        Escolha em cada um se <b>desconta</b> do pró-labore dele ou <b>não desconta</b> (despesa da empresa).
         A escolha numa natureza vira sugestão para os próximos títulos dela.
       </p>
       <div className="pl-filtros">
