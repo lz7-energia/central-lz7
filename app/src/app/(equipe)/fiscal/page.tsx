@@ -12,12 +12,13 @@ export const maxDuration = 60;
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-export default async function Fiscal({ searchParams }: { searchParams: Promise<{ mes?: string; status?: string }> }) {
+export default async function Fiscal({ searchParams }: { searchParams: Promise<{ mes?: string; status?: string; aba?: string }> }) {
   const sp = await searchParams;
   const atual = hojeSP().slice(0, 7);
   const meses = mesesDesde(PRIMEIRO_MES, atual < PRIMEIRO_MES ? PRIMEIRO_MES : atual);
   const mes = sp.mes && meses.includes(sp.mes) ? sp.mes : meses[meses.length - 1];
   const filtro = ["ok", "divergente", "pendente"].includes(sp.status ?? "") ? sp.status! : "";
+  const aba = ["flow", "escritorio", "historico"].includes(sp.aba ?? "") ? sp.aba! : "apuracao";
   const sb = await supabaseUsuario();
   const [{ data: notas }, { data: ult }, { data: log }, { data: escNotas }, { data: escApur }, { data: conf }] = await Promise.all([
     todasAsLinhas<Nota>((de, ate) => sb.from("fiscal_notas").select("*").eq("competencia", mes).order("data_emissao").order("numero").range(de, ate)),
@@ -50,6 +51,8 @@ export default async function Fiscal({ searchParams }: { searchParams: Promise<{
   });
   const confEm = (conf ?? []).map((x) => x.atualizado_em as string).sort().pop() ?? null;
   const link = (o: { status: string }) => `/fiscal?mes=${mes}${o.status ? `&status=${o.status}` : ""}`;
+  const linkAba = (a: string) => `/fiscal?mes=${mes}${a !== "apuracao" ? `&aba=${a}` : ""}`;
+  const faltandoFlow = linhasConf.reduce((t, l) => t + l.faltando, 0);
 
   return (
     <>
@@ -63,27 +66,43 @@ export default async function Fiscal({ searchParams }: { searchParams: Promise<{
         </div>
         <BotaoSincronizar />
       </div>
-      <div className="fis-aviso">
-        <strong>Classificação automática operacional.</strong> Revise com o responsável fiscal antes de qualquer uso oficial.
-        Notas sem classificação segura ficam como <em>pendentes</em> e fora dos totais até alguém decidir.
-      </div>
 
       <div className="fis-meses">
-        {meses.map((m) => <Link key={m} href={`/fiscal?mes=${m}`} className={m === mes ? "ativo" : ""}>{nomeMes(m)}</Link>)}
+        {meses.map((m) => <Link key={m} href={`/fiscal?mes=${m}${aba !== "apuracao" ? `&aba=${aba}` : ""}`} className={m === mes ? "ativo" : ""}>{nomeMes(m)}</Link>)}
       </div>
 
-      <ConferenciaFlow mes={mes} nomeMes={nomeMes(mes)} linhas={linhasConf} atualizado={confEm} />
+      <div className="resumo resumo-3 resumo-dinheiro">
+        <div className="indicador destaque"><div className="rotulo">PIS a pagar</div><div className="numero">{brl(T.comCredito.pis + T.cumulativo.pis)}</div>
+          <div className="detalhe">{brl(T.comCredito.pis)} não cumulativo{T.cumulativo.pis ? ` + ${brl(T.cumulativo.pis)} serviços` : ""}</div></div>
+        <div className="indicador destaque"><div className="rotulo">COFINS a pagar</div><div className="numero">{brl(T.comCredito.cofins + T.cumulativo.cofins)}</div>
+          <div className="detalhe">{brl(T.comCredito.cofins)} não cumulativo{T.cumulativo.cofins ? ` + ${brl(T.cumulativo.cofins)} serviços` : ""}</div></div>
+        <Link href={link({ status: filtro === "pendente" ? "" : "pendente" })} className="indicador" style={{ textDecoration: "none", color: "inherit" }}>
+          <div className="rotulo">A decidir</div><div className="numero" style={T.pendentes ? { color: "var(--perigo)" } : undefined}>{T.pendentes}</div>
+          <div className="detalhe">{T.pendentes ? "fora dos totais · ver" : "nada pendente"}</div></Link>
+      </div>
 
+      <div className="abas abas-rolar" style={{ margin: "4px 0 14px" }}>
+        <Link href={linkAba("apuracao")} className={aba === "apuracao" ? "ativo" : ""}>Apuração</Link>
+        <Link href={linkAba("flow")} className={aba === "flow" ? "ativo" : ""}>Conferência com o Flow{faltandoFlow ? <span className="contador">{faltandoFlow}</span> : null}</Link>
+        <Link href={linkAba("escritorio")} className={aba === "escritorio" ? "ativo" : ""}>Escritório{divergencias.length ? <span className="contador">{divergencias.length}</span> : null}</Link>
+        <Link href={linkAba("historico")} className={aba === "historico" ? "ativo" : ""}>Histórico</Link>
+      </div>
+
+      {aba === "flow" && <ConferenciaFlow mes={mes} nomeMes={nomeMes(mes)} linhas={linhasConf} atualizado={confEm} />}
+
+      {aba === "apuracao" && <>
+      <details className="ver-mais" style={{ marginBottom: 14 }}>
+      <summary>Mais números (crédito, divergentes)</summary>
       <div className="fis-cards">
-        <div className="fis-card destaque"><span>PIS a pagar · tomando crédito</span><strong>{brl(T.comCredito.pis)}</strong><small>não cumulativo{T.cumulativo.pis ? ` · + ${brl(T.cumulativo.pis)} cumulativo (serviços)` : ""}</small></div>
-        <div className="fis-card destaque"><span>COFINS a pagar · tomando crédito</span><strong>{brl(T.comCredito.cofins)}</strong><small>não cumulativo{T.cumulativo.cofins ? ` · + ${brl(T.cumulativo.cofins)} cumulativo (serviços)` : ""}</small></div>
         <div className="fis-card sim"><span>Sem tomar crédito</span><strong>{brl(T.semCredito.pis)} · {brl(T.semCredito.cofins)}</strong><small>PIS · COFINS só sobre as vendas de produtos</small></div>
         <div className="fis-card sim"><span>Crédito aproveitado</span><strong>{brl(T.credito.pis + T.credito.cofins)}</strong><small>{T.credito.qtd} compras tomam crédito · {T.semCreditoQtd} não tomam</small></div>
-        <Link href={link({ status: filtro === "pendente" ? "" : "pendente" })} className={`fis-card contador${T.pendentes ? " alerta" : ""}${filtro === "pendente" ? " sel" : ""}`}><span>A decidir</span><strong>{T.pendentes}</strong><small>fora dos totais · clique para filtrar</small></Link>
         <Link href={link({ status: filtro === "divergente" ? "" : "divergente" })} className={`fis-card contador${T.divergentes ? " aviso" : ""}${filtro === "divergente" ? " sel" : ""}`}><span>Divergentes</span><strong>{T.divergentes}</strong><small>nossas notas: calculado × informado</small></Link>
       </div>
+      <p className="mudo pequeno" style={{ margin: "8px 0 0" }}>Classificação automática operacional: revise com o responsável fiscal antes de qualquer uso oficial.</p>
+      </details>
+      </>}
 
-      <section className="cartao fis-tabela">
+      {aba === "escritorio" && <section className="cartao fis-tabela">
         <h2>Conferência com o escritório</h2>
         <p className="mudo pequeno" style={{ marginTop: 0 }}>
           Envie os PDFs que o escritório manda (relação de entradas e saídas de PIS e de COFINS, memória de cálculo e DARF). A central compara com as notas do mês.
@@ -113,7 +132,9 @@ export default async function Fiscal({ searchParams }: { searchParams: Promise<{
           <h3 style={{ margin: "16px 0 8px" }}>Diferenças nota a nota</h3>
           <Conferencia divergencias={divergencias} />
         </>)}
-      </section>
+      </section>}
+
+      {aba === "apuracao" && <>
 
       <div className="fis-filtro">
         <span className="mudo pequeno">Mostrar:</span>
@@ -149,7 +170,9 @@ export default async function Fiscal({ searchParams }: { searchParams: Promise<{
           <ul className="fis-lista">{canceladas.map((n) => <li key={n.id}>NF {n.numero} · {n.emitente_nome || n.dest_nome} · {n.justificativa_cancelamento || "motivo não informado"}</li>)}</ul>
         </section>
       )}
-      {(log ?? []).length > 0 && (
+      </>}
+      {aba === "historico" && (log ?? []).length === 0 && <p className="mudo">Sem registros.</p>}
+      {aba === "historico" && (log ?? []).length > 0 && (
         <section className="cartao fis-tabela">
           <h2>Histórico</h2>
           <ul className="fis-lista">{(log ?? []).map((l, i) => <li key={i}><span className="mudo">{dataHora(l.em)}</span> · {l.texto}{l.numero ? ` (NF ${l.numero})` : ""}</li>)}</ul>

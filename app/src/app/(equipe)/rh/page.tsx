@@ -25,13 +25,13 @@ export default async function Vagas({ searchParams }: { searchParams: Promise<{ 
     <>
       <p className="pequeno" style={{ marginBottom: 8 }}><Link href="/area/rh">← RH</Link></p>
       <div className="arq-topo">
-        <div><h1>Vagas e candidatos</h1><p className="mudo" style={{ margin: 0 }}>Recrutamento e seleção</p></div>
+        <div><h1>Vagas e candidatos</h1></div>
         <div className="acoes">
           <Link href="/rh/config" className="botao secundario">Configurações</Link>
           <Link href="/rh/vagas/nova" className="botao">+ Nova vaga</Link>
         </div>
       </div>
-      <div className="abas" style={{ margin: "16px 0", width: "fit-content" }}>
+      <div className="abas abas-rolar" style={{ margin: "16px 0" }}>
         <Link href="/rh" className={fechadas ? "" : "ativo"}>Abertas ({vagas.filter((v) => !v.fechada_em).length})</Link>
         <Link href="/rh?ver=fechadas" className={fechadas ? "ativo" : ""}>Fechadas ({vagas.filter((v) => v.fechada_em).length})</Link>
       </div>
@@ -53,12 +53,18 @@ export default async function Vagas({ searchParams }: { searchParams: Promise<{ 
                   {v.gestor && <span>Gestor: {v.gestor}</span>}
                   <span>{v.contrato} · {preenchidas}/{v.quantidade} preenchidas</span>
                 </div>
-                <div className="vaga-funil">
-                  {ETAPAS.map((e) => {
-                    const n = dela.filter((c) => c.etapa === e.id).length;
-                    return <span key={e.id} title={e.nome} style={{ borderLeftColor: e.cor }}>{e.nome} <strong>{n}</strong></span>;
-                  })}
-                </div>
+                {(() => {
+                  const cont = ETAPAS.map((e) => ({ e, n: dela.filter((c) => c.etapa === e.id).length })).filter((x) => x.n > 0);
+                  if (!cont.length) return <div className="mudo pequeno" style={{ marginTop: 8 }}>Nenhum candidato ainda.</div>;
+                  return (<>
+                    <div className="vaga-barra" role="img" aria-label={cont.map((x) => `${x.e.nome}: ${x.n}`).join(", ")}>
+                      {cont.map((x) => <span key={x.e.id} title={`${x.e.nome}: ${x.n}`} style={{ flexGrow: x.n, background: x.e.cor }} />)}
+                    </div>
+                    <div className="vaga-legenda">
+                      {cont.map((x) => <span key={x.e.id}><i style={{ background: x.e.cor }} />{x.e.nome} <strong>{x.n}</strong></span>)}
+                    </div>
+                  </>);
+                })()}
               </div>
             </Link>
           );
@@ -68,17 +74,16 @@ export default async function Vagas({ searchParams }: { searchParams: Promise<{ 
       {bonus.length > 0 && (
         <section className="cartao" style={{ marginTop: 24 }}>
           <h2>Bônus de indicação</h2>
-          <p className="mudo pequeno" style={{ marginTop: 0 }}>Contratados por indicação. O bônus vale depois de 3 meses; nessa data aparece uma tarefa no planner da recrutadora.</p>
-          <div className="tabela-caixa"><table>
+                    <div className="tabela-caixa cartoes-celular"><table>
             <thead><tr><th>Contratado</th><th>Indicado por</th><th>Contratação</th><th>Bônus a partir de</th><th>Situação</th><th></th></tr></thead>
             <tbody>
               {bonus.map(({ c, quando }) => (
                 <tr key={c.id}>
-                  <td><Link href={`/rh/candidatos/${c.id}`}>{c.nome}</Link></td>
-                  <td>{c.indicado_por || "—"}</td>
-                  <td>{br(c.contratado_em)}</td>
-                  <td>{br(quando)}</td>
-                  <td>{c.bonus_pago_em ? <span className="rh-selo ok">Pago em {br(c.bonus_pago_em)}</span> : quando <= hoje ? <span className="rh-selo alerta">Liberado</span> : <span className="rh-selo">Aguardando {diasEntre(hoje, quando)} dias</span>}</td>
+                  <td data-r="Contratado" className="cc-titulo"><Link href={`/rh/candidatos/${c.id}`}>{c.nome}</Link></td>
+                  <td data-r="Indicado por">{c.indicado_por || "—"}</td>
+                  <td data-r="Contratação">{br(c.contratado_em)}</td>
+                  <td data-r="Bônus a partir de">{br(quando)}</td>
+                  <td data-r="Situação">{c.bonus_pago_em ? <span className="rh-selo ok">Pago em {br(c.bonus_pago_em)}</span> : quando <= hoje ? <span className="rh-selo alerta">Liberado</span> : <span className="rh-selo">Aguardando {diasEntre(hoje, quando)} dias</span>}</td>
                   <td><BonusPago id={c.id} pago={!!c.bonus_pago_em} /></td>
                 </tr>
               ))}

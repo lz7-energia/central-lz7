@@ -40,7 +40,6 @@ export default async function PaginaDfc({ searchParams }: { searchParams: Promis
       <div className="cabecalho">
         <div>
           <h1>Fluxo de caixa (DFC)</h1>
-          <p className="sub">O que entrou e saiu de fato: títulos baixados no Flow, com o rateio. Saldo inicial da conciliação.</p>
         </div>
         <p className="pequeno mudo" style={{ margin: 0, textAlign: "right" }}>
           {sinc?.terminada_em ? `Dados do Flow de ${dataHora(sinc.terminada_em)}` : "Sincronização do DFC ainda não rodou"}

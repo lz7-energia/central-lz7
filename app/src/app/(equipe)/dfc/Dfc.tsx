@@ -207,26 +207,21 @@ export function Dfc({ lancamentos, de, ate, saldos, antes, validacoes = [] }: {
         </div>
       ))}
 
-      <div className="resumo">
+      <div className="resumo resumo-3 resumo-dinheiro">
         <div className="indicador">
-          <div className="rotulo">Saldo inicial (conciliação)</div>
-          <div className="numero" style={{ fontSize: "1.45rem" }}>{saldos.length ? moeda(saldoInicial) : "—"}</div>
-          <div className="detalhe">{saldos.length ? `${saldos.length} ${saldos.length === 1 ? "banco" : "bancos"} · até ${fmtData(antes)}` : "nenhuma conciliação antes do período"}</div>
+          <div className="rotulo">Entrou</div>
+          <div className="numero" style={{ color: "#1b6b3a" }}>{moeda(entradas)}</div>
+          <div className="detalhe">a receber baixados</div>
         </div>
         <div className="indicador">
-          <div className="rotulo">Entradas</div>
-          <div className="numero" style={{ fontSize: "1.45rem", color: "#1b6b3a" }}>{moeda(entradas)}</div>
-          <div className="detalhe">títulos a receber baixados</div>
-        </div>
-        <div className="indicador">
-          <div className="rotulo">Saídas</div>
-          <div className="numero" style={{ fontSize: "1.45rem", color: "var(--perigo)" }}>{moeda(saidas)}</div>
-          <div className="detalhe">títulos a pagar baixados</div>
+          <div className="rotulo">Saiu</div>
+          <div className="numero" style={{ color: "var(--perigo)" }}>{moeda(saidas)}</div>
+          <div className="detalhe">a pagar baixados</div>
         </div>
         <div className="indicador destaque">
           <div className="rotulo">Saldo final</div>
-          <div className="numero" style={{ fontSize: "1.45rem" }}>{saldos.length ? moeda(saldoInicial + entradas - saidas) : "—"}</div>
-          <div className="detalhe">resultado do período {moeda(entradas - saidas)}</div>
+          <div className="numero">{saldos.length ? moeda(saldoInicial + entradas - saidas) : "—"}</div>
+          <div className="detalhe">{saldos.length ? `início ${moeda(saldoInicial)} · ` : "sem conciliação antes · "}resultado {moeda(entradas - saidas)}</div>
         </div>
       </div>
       {saldos.length > 0 && (
@@ -240,6 +235,8 @@ export function Dfc({ lancamentos, de, ate, saldos, antes, validacoes = [] }: {
         </details>
       )}
 
+      <details className="ver-mais dfc-filtrar" open={filtrando || undefined}>
+      <summary>Filtrar{filtrando ? " · filtros ligados" : ""}</summary>
       <div className="filtros" style={{ flexWrap: "wrap", gap: 8 }}>
         <select value={f.sentido} onChange={set("sentido")} aria-label="Entrada ou saída"><option value="">Entradas e saídas</option><option value="entrada">Só entradas</option><option value="saida">Só saídas</option></select>
         <input type="text" inputMode="decimal" placeholder="Valor de" value={f.min} onChange={set("min")} style={{ width: 95 }} aria-label="Valor mínimo" />
@@ -261,6 +258,7 @@ export function Dfc({ lancamentos, de, ate, saldos, antes, validacoes = [] }: {
         </div>
       )}
       <p className="pequeno mudo" style={{ margin: "0 0 8px" }}>Nos campos de texto, separe vários valores por vírgula (ex.: OS <i>123, 456</i>).</p>
+      </details>
       {filtrando && (
         <p className="pequeno" style={{ margin: "0 0 10px" }}>
           Com os filtros: entradas <b style={{ color: "#1b6b3a" }}>{moeda(soma(filtrados, "entrada"))}</b> · saídas <b style={{ color: "var(--perigo)" }}>{moeda(soma(filtrados, "saida"))}</b> ·
@@ -272,8 +270,8 @@ export function Dfc({ lancamentos, de, ate, saldos, antes, validacoes = [] }: {
         <Graficos ls={filtrados} de={de} ate={ate} saldoInicial={saldos.length ? saldoInicial : null}
           filtros={{ naturezas: m.naturezas, centros: m.centros }} alternar={alternar} />
       ) : <>
-      <section className="cartao" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Por natureza</h2>
+      <details className="ver-mais cartao" style={{ marginBottom: 16 }}>
+        <summary><b>Por natureza</b> <span className="mudo pequeno">· {grupos.length} {grupos.length === 1 ? "grupo" : "grupos"}</span></summary>
         <div className="tabela-caixa"><table>
           <thead><tr><th>Grupo / natureza</th><th style={{ textAlign: "right" }}>Entradas</th><th style={{ textAlign: "right" }}>Saídas</th><th style={{ textAlign: "right" }}>Resultado</th></tr></thead>
           <tbody>
@@ -285,9 +283,9 @@ export function Dfc({ lancamentos, de, ate, saldos, antes, validacoes = [] }: {
             ))}
           </tbody>
         </table></div>
-      </section>
+      </details>
 
-      <div className="tabela-caixa dfc-lancamentos">
+      <div className="tabela-caixa dfc-lancamentos cartoes-celular">
         <table>
           <thead>
             <tr><th>Baixa</th><th style={{ textAlign: "right" }}>Valor</th><th>Fornecedor / cliente</th><th>Descrição</th><th>Natureza</th><th>Centro de custo</th><th>OS / projeto</th><th>Banco</th></tr>
@@ -296,17 +294,17 @@ export function Dfc({ lancamentos, de, ate, saldos, antes, validacoes = [] }: {
             {filtrados.length === 0 && <tr><td colSpan={8} className="vazio">{lancamentos.length ? "Nenhum lançamento com esses filtros." : "Nenhum título baixado no período."}</td></tr>}
             {filtrados.slice(0, LIMITE).map((l) => (
               <tr key={l.chave}>
-                <td style={{ whiteSpace: "nowrap" }}>{fmtData(l.data_baixa)}<div className="pequeno mudo">{l.tipo === "pagar" ? "Pagar" : "Receber"} {l.numero ?? l.titulo_id}{l.parcela ? `/${l.parcela}` : ""}</div></td>
-                <td style={{ textAlign: "right", whiteSpace: "nowrap", color: l.sentido === "entrada" ? "#1b6b3a" : "var(--perigo)", fontWeight: 600 }}>
+                <td data-r="Baixa" style={{ whiteSpace: "nowrap" }}>{fmtData(l.data_baixa)}<div className="pequeno mudo">{l.tipo === "pagar" ? "Pagar" : "Receber"} {l.numero ?? l.titulo_id}{l.parcela ? `/${l.parcela}` : ""}</div></td>
+                <td data-r="Valor" className="cc-valor" style={{ textAlign: "right", whiteSpace: "nowrap", color: l.sentido === "entrada" ? "#1b6b3a" : "var(--perigo)", fontWeight: 600 }}>
                   {l.sentido === "entrada" ? "+" : "−"}{moeda(l.valor)}
                   {l.parte !== "titulo" && <div className="pequeno mudo" style={{ fontWeight: 400 }}>{l.parte === "rateio" ? "rateio" : "juros/multa/desconto"} de {moeda(l.valor_pago_titulo ?? l.valor_titulo)}</div>}
                 </td>
-                <td>{l.pessoa ?? "—"}{l.pessoa_razao && l.pessoa_razao !== l.pessoa && <div className="pequeno mudo">{l.pessoa_razao}</div>}</td>
-                <td className="pequeno" style={{ maxWidth: 280 }} title={l.historico_baixa ?? undefined}>{l.descricao ?? <span className="mudo">—</span>}</td>
-                <td className="pequeno">{l.natureza ?? "—"}{l.natureza_grupo && <div className="mudo">{l.natureza_grupo}</div>}</td>
-                <td className="pequeno">{l.centro ?? "—"}</td>
-                <td className="pequeno">{l.os ? `OS ${l.os}` : ""}{l.os && l.codigo_projeto ? <br /> : null}{l.codigo_projeto ?? (l.os ? "" : "—")}</td>
-                <td className="pequeno">{l.banco ?? "—"}</td>
+                <td data-r="Quem" className="cc-titulo">{l.pessoa ?? "—"}{l.pessoa_razao && l.pessoa_razao !== l.pessoa && <div className="pequeno mudo">{l.pessoa_razao}</div>}</td>
+                <td data-r="Descrição" className="pequeno" style={{ maxWidth: 280 }} title={l.historico_baixa ?? undefined}>{l.descricao ?? <span className="mudo">—</span>}</td>
+                <td data-r="Natureza" className="pequeno">{l.natureza ?? "—"}{l.natureza_grupo && <div className="mudo">{l.natureza_grupo}</div>}</td>
+                <td data-r="Centro" className="pequeno">{l.centro ?? "—"}</td>
+                <td data-r="OS / projeto" className="pequeno">{l.os ? `OS ${l.os}` : ""}{l.os && l.codigo_projeto ? <br /> : null}{l.codigo_projeto ?? (l.os ? "" : "—")}</td>
+                <td data-r="Banco" className="pequeno">{l.banco ?? "—"}</td>
               </tr>
             ))}
             {filtrados.length > LIMITE && <tr><td colSpan={8} className="vazio">+{filtrados.length - LIMITE} lançamentos (use os filtros ou baixe a planilha)</td></tr>}

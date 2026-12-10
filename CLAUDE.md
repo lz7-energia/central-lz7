@@ -633,6 +633,10 @@ Regras do pedido de venda (base das fontes `flow` e Emitidas):
   celular; Frota com 3 números (`resumo-3`, lado a lado no celular), ficha do carro com abas Documentos / Manutenção / Multas / Abastecimento
   (`abas-rolar`, rola para o lado no celular), registros em cartões e indicadores 2×2 (`resumo-4`); Arquivos em uma coluna no celular.
   `.duas-colunas > * { min-width: 0 }` evita tabela larga estourando a página.
+- **Redesenho, passo 5** (10/12/2026): DFC com 3 números (Entrou, Saiu, Saldo final com o inicial no detalhe), filtros em "Filtrar" e
+  "Por natureza" recolhidos (`details.ver-mais`), lançamentos em cartões no celular. PIS e COFINS: 3 números (PIS a pagar, COFINS a pagar,
+  A decidir), os outros cards em "Mais números" e abas Apuração / Conferência com o Flow / Escritório / Histórico (`?aba=`). Vagas: barra do
+  funil (`vaga-barra`, só etapas com gente) e legenda; bônus em cartões. `resumo-dinheiro`: no celular 2 + 1 (valores em reais não cabem em 3).
 - **Cada pessoa arruma os próprios cards** (áreas na Início, módulos em cada área): botão "Reorganizar" (arrastar ou setas),
   "Voltar ao padrão". Tabela `tela_ordem` (uma linha por pessoa, RLS só a própria), `lib/ordem.ts` (`aplicarOrdem`; módulo novo vai para o fim).
 - **Busca geral** (06/12/2026): lupa no topo da Administrativa → `/busca?q=` (clientes, projetos/pedidos de venda, protocolos do portal, placas,
